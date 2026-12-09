@@ -750,6 +750,52 @@ mod tests {
         assert!(!storage.task_pages.contains(((0, 0), 1)));
     }
     #[ink::test]
+    fn no_one_paid_by_a_decision_decides_it_and_a_resolved_milestones_tasks_stay() {
+        let set_caller = ink::env::test::set_caller::<ink::env::DefaultEnvironment>;
+        let client = AccountId::from([1; 32]);
+        let coordinator = AccountId::from([9; 32]);
+        let worker = AccountId::from([2; 32]);
+        let mut data = fixture();
+        data.project.coordinator = coordinator;
+        // The client is also a payee of the fixture; the worker is one only.
+        data.project.proposals[0].status = ProposalStatus::Approved;
+        data.project.proposals[0].milestones[0].status = Some(MilestoneStatus::Disputed);
+        data.project.active_dispute_id = Some([11; 16]);
+        data.disputes.push(DisputeRecord {
+            dispute_id: [11; 16],
+            project_id: data.project.project_id,
+            milestone_id: [3; 16],
+            rejected_submission_id: [6; 16],
+            status: DisputeStatus::Open,
+            opened_by: client,
+            counterparty: coordinator,
+            opened_at: 1,
+            evidence: None,
+            opening_comment_id: Some([12; 16]),
+            response: None,
+            proposal_revision: 1,
+            context_event_cursor: 0,
+        });
+        for decider in [client, coordinator, worker] {
+            set_caller(decider);
+            assert_eq!(
+                data.resolve_dispute([11; 16], 50),
+                Err(String::from("dispute_party_cannot_decide"))
+            );
+        }
+        data.project.proposals[0].milestones[0].status = Some(MilestoneStatus::Resolved);
+        data.project.active_dispute_id = None;
+        set_caller(coordinator);
+        assert_eq!(
+            data.create_task([4; 16], Vec::new()).map(|_| ()),
+            Err(String::from("invalid_milestone_state"))
+        );
+        assert_eq!(
+            data.set_task_assignees([4; 16], 1, Vec::new()).map(|_| ()),
+            Err(String::from("invalid_milestone_state"))
+        );
+    }
+    #[ink::test]
     fn maximum_fixed_records_keep_measured_headroom() {
         let mut data = fixture();
         let account = data.dao;
