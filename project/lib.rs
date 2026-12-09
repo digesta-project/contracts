@@ -199,6 +199,15 @@ pub mod project {
             }
             Err("task_storage_not_found".into())
         }
+        /// The tasks of a resolved milestone are the record its dispute was
+        /// decided on: they no longer change.
+        fn unresolved(&self, proposal: usize, milestone: usize) -> Result<()> {
+            require(
+                self.project.proposals[proposal].milestones[milestone].status
+                    != Some(MilestoneStatus::Resolved),
+                "invalid_milestone_state",
+            )
+        }
         /// Record the proposal at `index` with the Dao, which checks the
         /// roles and skills it references, then split each milestone's budget
         /// by the compensation percent the Dao returns.
@@ -508,8 +517,9 @@ pub mod project {
             require(unique(&assignees), "invalid_contract")?;
             self.guard()?;
             self.coordinator()?;
-            let task_id = self.dao().allocate_task(assignees.clone())?;
             let (pi, mi) = self.storage_index(task_storage_id)?;
+            self.unresolved(pi, mi)?;
+            let task_id = self.dao().allocate_task(assignees.clone())?;
             self.project.proposals[pi].milestones[mi]
                 .task_storage
                 .tasks
@@ -527,8 +537,9 @@ pub mod project {
             require(unique(&assignees), "invalid_contract")?;
             self.guard()?;
             self.coordinator()?;
-            self.dao().validate_task_assignees(assignees.clone())?;
             let (pi, mi) = self.storage_index(task_storage_id)?;
+            self.unresolved(pi, mi)?;
+            self.dao().validate_task_assignees(assignees.clone())?;
             let current = self.project.proposals[pi].milestones[mi]
                 .task_storage
                 .tasks

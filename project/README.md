@@ -108,7 +108,8 @@ every worker; only the ratings of workers change a score.
   down. The client gets the rest of the milestone's escrow. Payments of zero
   are left out. The milestone becomes resolved, the next one starts or the
   project is complete, and no rating is applied. A party to the project cannot
-  decide its dispute.
+  decide its dispute, nor can anyone it pays. The tasks of a resolved
+  milestone no longer change.
 - **A dispute over planning.** Before the client has accepted the planning,
   either party can dispute it. After that no proposal can be created, submitted
   or approved. The project can still be cancelled.
@@ -136,7 +137,7 @@ size: see the [limits](../README.md#limits).
 | Client | `request_proposal_changes`, `accept_planning_delivery`, `approve_execution`, `accept_milestone`, `reject_milestone` |
 | Client or coordinator | `cancel_project`, `dispute_planning`, `open_dispute` |
 | The other party of a dispute | `respond_to_dispute` |
-| The Dao's governance, or its operator while there is none, if not a party | `resolve_dispute` |
+| The Dao's governance, or its operator while there is none, if not the client or a payee | `resolve_dispute` |
 | Client, coordinator or an assigned worker | `evaluate_project` |
 | Anyone | The reads: `view`, `reasons`, `dispute` |
 

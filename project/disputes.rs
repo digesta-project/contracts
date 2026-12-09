@@ -152,10 +152,6 @@ pub fn resolve(state: &mut ProjectData, id: Id, worker_percent: u8) -> Result<Ef
         "invalid_dispute_target",
     )?;
     let decider = state.env().caller();
-    require(
-        decider != state.project.client && decider != state.project.coordinator,
-        "dispute_party_cannot_decide",
-    )?;
     let case = state
         .disputes
         .iter()
@@ -170,6 +166,11 @@ pub fn resolve(state: &mut ProjectData, id: Id, worker_percent: u8) -> Result<Ef
     )?;
     let escrow = current.definition.total()?;
     let payments = payment_lines(state.project.coordinator, current)?;
+    // No one the decision pays may decide it.
+    require(
+        decider != state.project.client && payments.iter().all(|(payee, _)| *payee != decider),
+        "dispute_party_cannot_decide",
+    )?;
     let credits = split(&payments, escrow, worker_percent, state.project.client)?;
     // The Dao checks the decider and records every credit; the transfers out
     // of this Project's escrow follow in the same order.
