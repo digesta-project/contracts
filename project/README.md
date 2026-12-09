@@ -63,7 +63,8 @@ Milestones run in order, one at a time.
 | Completion requested | A delivery waits for the client | The client accepts or rejects it |
 | Changes requested | The client rejected the delivery | The coordinator submits again, or a dispute is opened |
 | Completed | Accepted and paid | Nothing |
-| Disputed | A dispute is open on it | Nothing: see below |
+| Disputed | A dispute is open on it | The dispute is resolved: see below |
+| Resolved | A dispute over it was resolved, and its escrow split | Nothing |
 
 - **A delivery** can carry a fingerprint of the evidence and the coordinator's
   rating of every assigned worker.
@@ -100,7 +101,14 @@ every worker; only the ratings of workers change a score.
 - **A dispute over a delivery.** The client or the coordinator can open one on
   a milestone whose delivery was rejected. The milestone is frozen, and while
   the dispute is open the project accepts no other change, cancelling included.
-  The other party can answer once. Nothing closes a dispute.
+  The other party can answer once.
+- **Resolving a dispute.** The Dao's governance, or its operator while there is
+  none, decides a percentage from 0 to 100. Each of the milestone's payments,
+  the coordinator's fee and each worker's budget, is paid that share, rounded
+  down. The client gets the rest of the milestone's escrow. Payments of zero
+  are left out. The milestone becomes resolved, the next one starts or the
+  project is complete, and no rating is applied. A party to the project cannot
+  decide its dispute.
 - **A dispute over planning.** Before the client has accepted the planning,
   either party can dispute it. After that no proposal can be created, submitted
   or approved. The project can still be cancelled.
@@ -128,6 +136,7 @@ size: see the [limits](../README.md#limits).
 | Client | `request_proposal_changes`, `accept_planning_delivery`, `approve_execution`, `accept_milestone`, `reject_milestone` |
 | Client or coordinator | `cancel_project`, `dispute_planning`, `open_dispute` |
 | The other party of a dispute | `respond_to_dispute` |
+| The Dao's governance, or its operator while there is none, if not a party | `resolve_dispute` |
 | Client, coordinator or an assigned worker | `evaluate_project` |
 | Anyone | The reads: `view`, `reasons`, `dispute` |
 
@@ -140,6 +149,6 @@ the client, the coordinator, every assigned worker and every task assignee.
 |---|---|
 | [lib.rs](lib.rs) | The messages, and the rules for planning, proposals, tasks and cancelling |
 | [execution.rs](execution.rs) | Approval, deliveries, payments and evaluations |
-| [disputes.rs](disputes.rs) | Opening a dispute, answering it and reading it |
+| [disputes.rs](disputes.rs) | Opening a dispute, answering it, resolving it and reading it |
 | [types.rs](types.rs) | The terms, the statuses and the split of the money |
 | [state.rs](state.rs), [records.rs](records.rs) | Loading and saving the Project, and what each storage entry holds |

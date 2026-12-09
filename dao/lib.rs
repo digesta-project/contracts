@@ -257,6 +257,7 @@ pub mod dao {
                     reference_controller,
                     score_policy: ScorePolicy::default(),
                     compensation_percent: 10,
+                    governance: Default::default(),
                 },
                 catalog: Default::default(),
                 members: Default::default(),
@@ -279,6 +280,20 @@ pub mod dao {
         #[ink(message)]
         pub fn configure_accounting(&mut self, mock_funding: bool) -> Result<()> {
             crate::bank::configure_accounting(self, mock_funding)
+        }
+
+        /// The account that decides disputes: governance once set, the
+        /// operator before.
+        #[ink(message)]
+        pub fn dispute_resolver(&self) -> AccountId {
+            crate::config::dispute_resolver(self)
+        }
+
+        /// Operator once, then governance only: make `account` the account
+        /// that decides disputes.
+        #[ink(message)]
+        pub fn set_governance(&mut self, account: AccountId) -> Result<()> {
+            crate::config::set_governance(self, account)
         }
 
         // Member registration, qualifications and capacity.
@@ -530,6 +545,18 @@ pub mod dao {
             credits: Vec<(AccountId, u64)>,
         ) -> Result<()> {
             crate::members::settle_milestone(self, votes, credits)
+        }
+
+        /// Registered-Project hook for a dispute's decision: check that
+        /// `decider` decides disputes, then record the credits in order. The
+        /// Project performs the asset transfers.
+        #[ink(message)]
+        pub fn settle_dispute(
+            &mut self,
+            decider: AccountId,
+            credits: Vec<(AccountId, u64)>,
+        ) -> Result<()> {
+            crate::config::settle_dispute(self, decider, credits)
         }
 
         /// Registered-Project hook for an approval: debit the client's balance

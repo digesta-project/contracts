@@ -790,7 +790,11 @@ mod tests {
             project_id: data.project.project_id,
             milestone_id: [3; 16],
             rejected_submission_id: [5; 16],
-            status: DisputeStatus::Open,
+            status: DisputeStatus::Resolved {
+                worker_percent: 100,
+                decided_at: u64::MAX,
+                decided_by: account,
+            },
             opened_by: account,
             counterparty: AccountId::from([2; 32]),
             opened_at: u64::MAX,

@@ -260,6 +260,9 @@ pub mod project {
         ) -> Result<Effect> {
             crate::disputes::respond(self, id, evidence)
         }
+        pub fn resolve_dispute(&mut self, id: Id, worker_percent: u8) -> Result<Effect> {
+            crate::disputes::resolve(self, id, worker_percent)
+        }
         pub fn dispute(&self, id: Id) -> Result<(DisputeRecord, MilestoneCore)> {
             crate::disputes::view(self, id)
         }
@@ -570,7 +573,10 @@ pub mod project {
                 proposal.status = ProposalStatus::Cancelled;
                 bump(&mut proposal.revision)?;
                 for milestone in &mut proposal.milestones {
-                    milestone.frozen = milestone.status != Some(MilestoneStatus::Completed);
+                    milestone.frozen = !matches!(
+                        milestone.status,
+                        Some(MilestoneStatus::Completed | MilestoneStatus::Resolved)
+                    );
                 }
             }
             Ok(self.effect(17, self.project.project_id))
@@ -930,7 +936,7 @@ pub mod project {
 
         // Disputes and cancellation.
 
-        /// Client or coordinator: open a case for the current rejected submission and freeze it; no dispute payout or resolution is performed.
+        /// Client or coordinator: open a case for the current rejected submission and freeze the project until the dispute is resolved.
         #[ink(message)]
         pub fn open_dispute(
             &mut self,
@@ -953,6 +959,15 @@ pub mod project {
             evidence: EvidenceReference,
         ) -> Result<Effect> {
             self.change(|data| data.respond_to_dispute(id, evidence))
+        }
+
+        /// The Dao's dispute resolver, neither client nor coordinator: pay the
+        /// worker side `worker_percent` of each of the disputed milestone's
+        /// payments, refund the rest of its escrow to the client, close the
+        /// dispute and continue the project.
+        #[ink(message)]
+        pub fn resolve_dispute(&mut self, id: Id, worker_percent: u8) -> Result<Effect> {
+            self.change(|data| data.resolve_dispute(id, worker_percent))
         }
 
         /// Client or coordinator: cancel unfinished work and freeze unsettled stages; no refund is made here.

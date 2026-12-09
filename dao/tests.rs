@@ -870,3 +870,60 @@ fn coordinators_are_indexed_by_their_mode_and_chosen_from_that_index() {
         Err(String::from("no_available_candidate"))
     );
 }
+
+#[ink::test]
+fn the_operator_sets_governance_once_and_governance_decides_after() {
+    let accounts = ink::env::test::default_accounts::<ink::env::DefaultEnvironment>();
+    let set_caller = ink::env::test::set_caller::<ink::env::DefaultEnvironment>;
+    let mut data = with_project();
+    // Alice is the operator.
+    assert_eq!(data.dispute_resolver(), accounts.alice);
+    set_caller(accounts.bob);
+    assert_eq!(
+        data.set_governance(accounts.bob),
+        Err(String::from("system_origin_required"))
+    );
+    set_caller(accounts.alice);
+    let own = ink::env::account_id::<ink::env::DefaultEnvironment>();
+    for unusable in [ink::primitives::AccountId::from([0; 32]), own] {
+        assert_eq!(
+            data.set_governance(unusable),
+            Err(String::from("invalid_contract"))
+        );
+    }
+    data.set_governance(accounts.charlie).unwrap();
+    assert_eq!(data.dispute_resolver(), accounts.charlie);
+    assert_eq!(
+        data.set_governance(accounts.alice),
+        Err(String::from("system_origin_required"))
+    );
+    set_caller(accounts.charlie);
+    data.set_governance(accounts.django).unwrap();
+    assert_eq!(data.dispute_resolver(), accounts.django);
+}
+
+#[ink::test]
+fn settle_dispute_credits_only_for_a_registered_project_and_the_resolver() {
+    let accounts = ink::env::test::default_accounts::<ink::env::DefaultEnvironment>();
+    let set_caller = ink::env::test::set_caller::<ink::env::DefaultEnvironment>;
+    let mut data = with_project();
+    data.set_governance(accounts.charlie).unwrap();
+    // Alice is the registered Project; the operator no longer decides.
+    assert_eq!(
+        data.settle_dispute(accounts.alice, ink::prelude::vec![(accounts.bob, 7)]),
+        Err(String::from("dispute_resolver_required"))
+    );
+    data.settle_dispute(
+        accounts.charlie,
+        ink::prelude::vec![(accounts.bob, 7), (accounts.eve, 3)],
+    )
+    .unwrap();
+    assert_eq!(data.bank.balance(accounts.bob), 7);
+    assert_eq!(data.bank.balance(accounts.eve), 3);
+    set_caller(accounts.bob);
+    assert_eq!(
+        data.settle_dispute(accounts.charlie, ink::prelude::vec![(accounts.bob, 7)]),
+        Err(String::from("registered_project_required"))
+    );
+    assert_eq!(data.bank.balance(accounts.bob), 7);
+}
