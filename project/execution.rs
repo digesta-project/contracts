@@ -248,6 +248,53 @@ pub fn reject(
     )?;
     Ok(state.effect(24, submission_id))
 }
+/// What a milestone's settlement pays, in order: the coordinator's fee, then
+/// each requirement's budget to its assigned worker.
+pub(crate) fn payment_lines(
+    coordinator: AccountId,
+    milestone: &MilestoneCore,
+) -> Result<Vec<(AccountId, u64)>> {
+    let mut payments = ink::prelude::vec![(coordinator, milestone.definition.coordinator_fee)];
+    for requirement in &milestone.definition.requirements {
+        let assignment = milestone
+            .assignments
+            .iter()
+            .find(|a| a.requirement_key == requirement.key)
+            .ok_or_else(|| String::from("invalid_assignment_state"))?;
+        payments.push((assignment.worker, requirement.budget));
+    }
+    Ok(payments)
+}
+/// Start the milestone after `milestone_id` in its approved proposal, or
+/// complete the project if it was the last one.
+pub(crate) fn advance(project: &mut ProjectCore, milestone_id: Id) -> Result<()> {
+    let proposal = project
+        .proposals
+        .iter_mut()
+        .find(|p| {
+            p.status == ProposalStatus::Approved
+                && p.milestones.iter().any(|m| m.milestone_id == milestone_id)
+        })
+        .ok_or_else(|| String::from("invalid_project_state"))?;
+    let index = proposal
+        .milestones
+        .iter()
+        .position(|m| m.milestone_id == milestone_id)
+        .ok_or_else(|| String::from("invalid_project_state"))?;
+    if let Some(next) = index
+        .checked_add(1)
+        .and_then(|position| proposal.milestones.get_mut(position))
+    {
+        require(
+            next.status == Some(MilestoneStatus::NotStarted),
+            "invalid_milestone_state",
+        )?;
+        next.status = Some(MilestoneStatus::InProgress);
+    } else {
+        project.completed = true;
+    }
+    Ok(())
+}
 pub fn accept(
     state: &mut ProjectData,
     milestone_id: Id,
@@ -301,18 +348,7 @@ pub fn accept(
         }
     }
     let total = current.definition.total()?;
-    let mut payments = ink::prelude::vec![(
-        state.project.coordinator,
-        current.definition.coordinator_fee
-    )];
-    for requirement in &current.definition.requirements {
-        let assignment = current
-            .assignments
-            .iter()
-            .find(|a| a.requirement_key == requirement.key)
-            .ok_or_else(|| String::from("invalid_assignment_state"))?;
-        payments.push((assignment.worker, requirement.budget));
-    }
+    let payments = payment_lines(state.project.coordinator, &current)?;
     // The Dao applies the ratings and records every credit; the transfers
     // out of this Project's escrow follow in the same order.
     state.dao().settle_milestone(votes, payments.clone())?;
@@ -332,32 +368,7 @@ pub fn accept(
         .execution_escrow
         .checked_sub(total)
         .ok_or_else(arithmetic)?;
-    let proposal = state
-        .project
-        .proposals
-        .iter_mut()
-        .find(|p| {
-            p.status == ProposalStatus::Approved
-                && p.milestones.iter().any(|m| m.milestone_id == milestone_id)
-        })
-        .ok_or_else(|| String::from("invalid_project_state"))?;
-    let index = proposal
-        .milestones
-        .iter()
-        .position(|m| m.milestone_id == milestone_id)
-        .ok_or_else(|| String::from("invalid_project_state"))?;
-    if let Some(next) = index
-        .checked_add(1)
-        .and_then(|position| proposal.milestones.get_mut(position))
-    {
-        require(
-            next.status == Some(MilestoneStatus::NotStarted),
-            "invalid_milestone_state",
-        )?;
-        next.status = Some(MilestoneStatus::InProgress);
-    } else {
-        state.project.completed = true;
-    }
+    advance(&mut state.project, milestone_id)?;
     require(
         now >= milestone(&state.project, milestone_id)?
             .submissions

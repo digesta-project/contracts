@@ -2,7 +2,9 @@
 use crate::dao::*;
 use crate::reputation::ScorePolicy;
 use ink::codegen::Env as _;
+use ink::prelude::vec::Vec;
 use ink::primitives::AccountId;
+use ink::storage::{traits::ManualKey, Lazy};
 
 #[ink::storage_item]
 #[derive(Debug)]
@@ -12,6 +14,8 @@ pub(crate) struct Config {
     pub(crate) reference_controller: AccountId,
     pub(crate) score_policy: ScorePolicy,
     pub(crate) compensation_percent: u8,
+    /// The account that decides disputes. Until it is set, the operator does.
+    pub(crate) governance: Lazy<AccountId, ManualKey<58>>,
 }
 
 impl Dao {
@@ -21,6 +25,47 @@ impl Dao {
             "system_origin_required",
         )
     }
+}
+
+/// The account that decides disputes: governance once set, the operator
+/// before.
+pub(crate) fn dispute_resolver(dao: &Dao) -> AccountId {
+    dao.config.governance.get().unwrap_or(dao.config.root)
+}
+
+/// Make `account` the governance. The operator may set it once; after that,
+/// only governance may change it. An account that cannot call, the zero
+/// account or this Dao, is refused, because nothing could replace it.
+pub(crate) fn set_governance(dao: &mut Dao, account: AccountId) -> Result<()> {
+    require(
+        dao.env().caller() == dispute_resolver(dao),
+        "system_origin_required",
+    )?;
+    require(
+        account != AccountId::from([0; 32]) && account != dao.env().account_id(),
+        "invalid_contract",
+    )?;
+    dao.config.governance.set(&account);
+    Ok(())
+}
+
+/// Record the payments of a dispute's decision for the calling Project:
+/// `decider` must be the account that decides disputes, and each credit is
+/// recorded in order. The Project performs the asset transfers.
+pub(crate) fn settle_dispute(
+    dao: &mut Dao,
+    decider: AccountId,
+    credits: Vec<(AccountId, u64)>,
+) -> Result<()> {
+    dao.calling_project()?;
+    require(
+        decider == dispute_resolver(dao),
+        "dispute_resolver_required",
+    )?;
+    for (account, amount) in credits {
+        dao.bank.credit(account, amount)?;
+    }
+    Ok(())
 }
 
 pub(crate) fn compensation_policy(dao: &Dao) -> u8 {

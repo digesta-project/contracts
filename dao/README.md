@@ -113,8 +113,9 @@ is recorded but does not filter candidates.
 | Any account | `register_worker`, `create_project`, `create_deposit`, `create_withdrawal` and most reads |
 | A registered worker | `update_qualifications`, `set_calendar`, `set_worker_mode`, `create_skill_request` |
 | The owner of a withdrawal, or the operator | `cancel_withdrawal` |
+| The operator, once; then governance | `set_governance` |
 | The operator | `configure_project_code`, `configure_accounting`, `promote_coordinator`, `upsert_catalog_entry`, `delete_catalog_entry`, `decide_skill_request`, `set_compensation_policy`, `set_score_policy`, `confirm_deposit`, `fund_account` |
-| A Project that Dao created | `record_proposal`, `record_submission`, `fund_and_assign_team`, `settle_milestone`, `record_balance_credit`, `register_dispute`, `append_reason`, `assign_team`, `select_coordinator`, `reserve_calendar`, `allocate_task`, `apply_reputation`, `set_proposal_references` |
+| A Project that Dao created | `record_proposal`, `record_submission`, `fund_and_assign_team`, `settle_milestone`, `settle_dispute`, `record_balance_credit`, `register_dispute`, `append_reason`, `assign_team`, `select_coordinator`, `reserve_calendar`, `allocate_task`, `apply_reputation`, `set_proposal_references` |
 
 - **Private reads.** A deposit or a withdrawal is shown to its owner and the
   operator, a skill request to its requester and the operator, and the list of
@@ -133,7 +134,7 @@ is recorded but does not filter candidates.
 
 | File | What it handles |
 |---|---|
-| [config.rs](config.rs) | The operator, the compensation percent and the score policy |
+| [config.rs](config.rs) | The operator, governance, the compensation percent and the score policy |
 | [catalog.rs](catalog.rs) | Roles, skills and skill requests |
 | [members.rs](members.rs) | Workers, their skills and mode, and the ratings applied to them |
 | [matching.rs](matching.rs) | Choosing a coordinator and a team |

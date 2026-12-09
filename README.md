@@ -33,11 +33,14 @@ Every action is all or nothing. If any step of it fails, nothing changes.
 | Worker | Anyone who registers | Offers skills and weekly hours, and is assigned to projects |
 | Coordinator | A worker the operator allowed to coordinate | Plans a project, manages its tasks and delivers the work. Dao picks one for each new project |
 | Client | Whoever creates a project | Approves the plan, pays for it and accepts the work |
+| Governance | An account the operator names once, such as a community's account | Decides disputes. Until it is named, the operator does |
 
 - **Anyone can register as a worker** and declare their skills. Dao checks only
   that the skills exist in the catalog.
-- **The operator is one fixed account.** No message changes it, and there is no
-  on-chain voting.
+- **The operator is one fixed account.** No message changes it.
+- **Governance decides disputes.** The operator can name it once, and after
+  that only governance can name another. The contracts do not vote: a
+  community's referendum calls them as the community's account.
 
 ## A project, step by step
 
@@ -58,7 +61,9 @@ Every action is all or nothing. If any step of it fails, nothing changes.
    and its participants rate each other once.
 
 The client or the coordinator can also cancel an unfinished project or open a
-dispute over a rejected delivery.
+dispute over a rejected delivery. Governance, or the operator while there is
+none, resolves a dispute by splitting the milestone's escrow, and the project
+goes on.
 
 ## Words used here
 
@@ -86,6 +91,7 @@ account, and the asset itself moves between accounts and contracts:
 | The operator confirms a deposit | The user's goes up | From Dao to the user |
 | The client approves a proposal | The client's goes down by the proposal's total | From the client to the Project |
 | The client accepts a milestone | The coordinator's and the workers' go up | From the Project to each of them |
+| A dispute is resolved at a percentage | Each payee's goes up by that share of their payment, the client's by the rest of the milestone | From the Project to each of them |
 | A user asks for a withdrawal | The user's goes down | From the user to Dao |
 | A withdrawal is cancelled | The user's goes back up | From Dao back to the user |
 
@@ -158,14 +164,12 @@ The "in practice" figures of the first are computed from the stored sizes.
 
 ## Not included
 
-- **Resolving a dispute.** A dispute freezes its milestone and blocks the rest
-  of the project. The other party can answer once. Nothing closes a dispute, so
-  the project stays blocked and its escrow held.
 - **Refunds.** Cancelling a project freezes its unfinished milestones, and the
   escrow that is left stays in the Project.
 - **Paying out a withdrawal.** A withdrawal stays pending until it is
   cancelled. The payout happens outside the contracts.
-- **Governance.** The operator's powers are not shared or voted.
+- **Governance of the other powers.** Only disputes are decided by
+  governance. The operator's other powers are not shared or voted.
 
 ## Build and test
 

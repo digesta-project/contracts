@@ -41,7 +41,8 @@ enumeration!(MilestoneStatus {
     CompletionRequested,
     Completed,
     Disputed,
-    ChangesRequested
+    ChangesRequested,
+    Resolved
 });
 /// Fixed proposal-specific references; descriptive preimages stay in the API.
 #[derive(Debug, Clone, PartialEq, Eq, scale::Encode, scale::Decode)]
@@ -351,7 +352,26 @@ pub enum TeamRating {
     Client(u8),
     DelegateToCoordinator,
 }
-enumeration!(DisputeStatus { Open });
+/// A dispute is open until the account that decides disputes resolves it.
+#[derive(Debug, Clone, PartialEq, Eq, scale::Encode, scale::Decode)]
+#[cfg_attr(
+    feature = "std",
+    derive(scale_info::TypeInfo, ink::storage::traits::StorageLayout)
+)]
+#[allow(
+    clippy::cast_possible_truncation,
+    reason = "SCALE indexes two declared variants."
+)]
+pub enum DisputeStatus {
+    Open,
+    /// The worker side was paid `worker_percent` of each of the milestone's
+    /// payments, and the client got the rest of its escrow.
+    Resolved {
+        worker_percent: u8,
+        decided_at: u64,
+        decided_by: AccountId,
+    },
+}
 dto!(DisputeResponse {
     evidence: EvidenceReference,
     author: AccountId,
