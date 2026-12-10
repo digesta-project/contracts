@@ -972,7 +972,9 @@ pub mod project {
             self.change(|data| data.respond_to_dispute(id, evidence))
         }
 
-        /// The Dao's dispute resolver, neither client nor coordinator: pay the
+        /// The Dao's dispute resolver or, without governance and once the
+        /// dispute was answered or three days passed, a coordinator; no one
+        /// on the project: pay the
         /// worker side `worker_percent` of each of the disputed milestone's
         /// payments, refund the rest of its escrow to the client, close the
         /// dispute and continue the project.

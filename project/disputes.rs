@@ -142,6 +142,16 @@ pub(crate) fn split(
     }
     Ok(credits)
 }
+/// How long the other party has to answer a dispute before a coordinator
+/// may decide it unanswered: three days.
+pub(crate) const ANSWER_WINDOW_SECONDS: u64 = 3 * 24 * 60 * 60;
+
+/// Whether the other party of a dispute opened at `opened_at` has answered,
+/// or had its time to by `now`.
+pub(crate) fn answered(responded: bool, opened_at: u64, now: u64) -> bool {
+    responded || now >= opened_at.saturating_add(ANSWER_WINDOW_SECONDS)
+}
+
 /// The account that decides disputes: pay the worker side `worker_percent`
 /// of each of the disputed milestone's payments and refund the rest of its
 /// escrow to the client, then close the dispute and continue the project.
@@ -166,15 +176,26 @@ pub fn resolve(state: &mut ProjectData, id: Id, worker_percent: u8) -> Result<Ef
     )?;
     let escrow = current.definition.total()?;
     let payments = payment_lines(state.project.coordinator, current)?;
-    // No one the decision pays may decide it.
-    require(
-        decider != state.project.client && payments.iter().all(|(payee, _)| *payee != decider),
-        "dispute_party_cannot_decide",
-    )?;
+    // No one on the project may decide: its client, its coordinator and
+    // every worker assigned to any of its milestones, so also everyone the
+    // decision pays.
+    let involved = decider == state.project.client
+        || decider == state.project.coordinator
+        || state
+            .project
+            .proposals
+            .iter()
+            .flat_map(|proposal| &proposal.milestones)
+            .flat_map(|milestone| &milestone.assignments)
+            .any(|assignment| assignment.worker == decider);
+    require(!involved, "dispute_party_cannot_decide")?;
+    let answered = answered(case.response.is_some(), case.opened_at, state.now());
     let credits = split(&payments, escrow, worker_percent, state.project.client)?;
     // The Dao checks the decider and records every credit; the transfers out
     // of this Project's escrow follow in the same order.
-    state.dao().settle_dispute(decider, credits.clone())?;
+    state
+        .dao()
+        .settle_dispute(decider, answered, credits.clone())?;
     for (account, amount) in credits {
         assets::transfer(u128::from(amount), account)?;
     }
@@ -215,6 +236,20 @@ pub fn view(state: &ProjectData, id: Id) -> Result<(DisputeRecord, MilestoneCore
 
 #[cfg(test)]
 mod tests {
+    use super::{answered, ANSWER_WINDOW_SECONDS};
+
+    #[test]
+    fn a_dispute_is_answered_by_a_response_or_after_three_days() {
+        let opened = 1_000;
+        let due = opened + ANSWER_WINDOW_SECONDS;
+        assert_eq!(ANSWER_WINDOW_SECONDS, 259_200);
+        assert!(!answered(false, opened, opened));
+        assert!(!answered(false, opened, due - 1));
+        assert!(answered(false, opened, due));
+        assert!(answered(true, opened, opened));
+        assert!(!answered(false, u64::MAX, u64::MAX - 1));
+    }
+
     use super::*;
     use scale::Encode;
 

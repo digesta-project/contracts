@@ -31,9 +31,16 @@ Every action is all or nothing. If any step of it fails, nothing changes.
 |---|---|---|
 | Operator | The account that deployed Dao | Runs the organization: keeps the catalog of skills, decides who may coordinate, sets the policies and confirms deposits |
 | Worker | Anyone who registers | Offers skills and weekly hours, and is assigned to projects |
-| Coordinator | A worker the operator allowed to coordinate | Plans a project, manages its tasks and delivers the work. Dao picks one for each new project |
+| Coordinator | A worker the operator allowed to coordinate | Plans a project, manages its tasks and delivers the work. Dao picks one for each new project. Decides disputes of projects it is not on, while there is no governance |
 | Client | Whoever creates a project | Approves the plan, pays for it and accepts the work |
 | Governance | An account the operator names once, such as a community's account | Decides disputes. Until it is named, the operator does |
+
+- **A coordinator decides a dispute it is not part of.** While the Dao has
+  no governance, any account in coordinator mode may resolve a dispute once
+  the other party has answered or three days have passed since the opening;
+  the operator may resolve it at any time. No one on the project decides its
+  dispute: not its client, its coordinator nor any worker assigned to it.
+  Under governance only governance decides.
 
 - **Anyone can register as a worker** and declare their skills. Dao checks only
   that the skills exist in the catalog.

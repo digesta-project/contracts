@@ -548,15 +548,18 @@ pub mod dao {
         }
 
         /// Registered-Project hook for a dispute's decision: check that
-        /// `decider` decides disputes, then record the credits in order. The
-        /// Project performs the asset transfers.
+        /// `decider` decides disputes, or is a coordinator while the Dao has
+        /// no governance and the dispute was `answered` or its time to
+        /// answer is over; then record the credits in order. The Project
+        /// performs the asset transfers.
         #[ink(message)]
         pub fn settle_dispute(
             &mut self,
             decider: AccountId,
+            answered: bool,
             credits: Vec<(AccountId, u64)>,
         ) -> Result<()> {
-            crate::config::settle_dispute(self, decider, credits)
+            crate::config::settle_dispute(self, decider, answered, credits)
         }
 
         /// Registered-Project hook for an approval: debit the client's balance

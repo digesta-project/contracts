@@ -903,6 +903,58 @@ fn the_operator_sets_governance_once_and_governance_decides_after() {
 }
 
 #[ink::test]
+fn a_coordinator_settles_an_answered_dispute_while_the_dao_has_no_governance() {
+    let accounts = ink::env::test::default_accounts::<ink::env::DefaultEnvironment>();
+    let set_caller = ink::env::test::set_caller::<ink::env::DefaultEnvironment>;
+    let mut data = with_project();
+    data.projects.project_code = None;
+    register(&mut data, accounts.django, 13, &[], Vec::new());
+    register(&mut data, accounts.frank, 14, &[], Vec::new());
+    // Alice is both the operator and the registered Project.
+    let settle = |data: &mut Dao, decider, answered| {
+        set_caller(accounts.alice);
+        data.settle_dispute(decider, answered, ink::prelude::vec![(accounts.bob, 1)])
+    };
+    // A worker, even an eligible one, decides only in coordinator mode.
+    set_caller(accounts.alice);
+    data.promote_coordinator(accounts.django).unwrap();
+    for decider in [accounts.django, accounts.frank] {
+        assert_eq!(
+            settle(&mut data, decider, true),
+            Err(String::from("dispute_resolver_required"))
+        );
+    }
+    set_caller(accounts.django);
+    data.set_worker_mode(WorkerMode::Coordinator).unwrap();
+    // Not before the other party answered or had its time to.
+    assert_eq!(
+        settle(&mut data, accounts.django, false),
+        Err(String::from("dispute_answer_pending"))
+    );
+    settle(&mut data, accounts.django, true).unwrap();
+    assert_eq!(data.bank.balance(accounts.bob), 1);
+    // The operator decides without waiting.
+    settle(&mut data, accounts.alice, false).unwrap();
+    // Back in worker mode, it no longer decides.
+    set_caller(accounts.django);
+    data.set_worker_mode(WorkerMode::Worker).unwrap();
+    assert_eq!(
+        settle(&mut data, accounts.django, true),
+        Err(String::from("dispute_resolver_required"))
+    );
+    // Under governance, only governance decides.
+    set_caller(accounts.django);
+    data.set_worker_mode(WorkerMode::Coordinator).unwrap();
+    set_caller(accounts.alice);
+    data.set_governance(accounts.charlie).unwrap();
+    assert_eq!(
+        settle(&mut data, accounts.django, true),
+        Err(String::from("dispute_resolver_required"))
+    );
+    settle(&mut data, accounts.charlie, false).unwrap();
+}
+
+#[ink::test]
 fn settle_dispute_credits_only_for_a_registered_project_and_the_resolver() {
     let accounts = ink::env::test::default_accounts::<ink::env::DefaultEnvironment>();
     let set_caller = ink::env::test::set_caller::<ink::env::DefaultEnvironment>;
@@ -910,11 +962,12 @@ fn settle_dispute_credits_only_for_a_registered_project_and_the_resolver() {
     data.set_governance(accounts.charlie).unwrap();
     // Alice is the registered Project; the operator no longer decides.
     assert_eq!(
-        data.settle_dispute(accounts.alice, ink::prelude::vec![(accounts.bob, 7)]),
+        data.settle_dispute(accounts.alice, true, ink::prelude::vec![(accounts.bob, 7)]),
         Err(String::from("dispute_resolver_required"))
     );
     data.settle_dispute(
         accounts.charlie,
+        true,
         ink::prelude::vec![(accounts.bob, 7), (accounts.eve, 3)],
     )
     .unwrap();
@@ -922,7 +975,11 @@ fn settle_dispute_credits_only_for_a_registered_project_and_the_resolver() {
     assert_eq!(data.bank.balance(accounts.eve), 3);
     set_caller(accounts.bob);
     assert_eq!(
-        data.settle_dispute(accounts.charlie, ink::prelude::vec![(accounts.bob, 7)]),
+        data.settle_dispute(
+            accounts.charlie,
+            true,
+            ink::prelude::vec![(accounts.bob, 7)]
+        ),
         Err(String::from("registered_project_required"))
     );
     assert_eq!(data.bank.balance(accounts.bob), 7);
