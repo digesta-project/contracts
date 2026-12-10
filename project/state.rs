@@ -750,7 +750,7 @@ mod tests {
         assert!(!storage.task_pages.contains(((0, 0), 1)));
     }
     #[ink::test]
-    fn no_one_paid_by_a_decision_decides_it_and_a_resolved_milestones_tasks_stay() {
+    fn no_one_on_the_project_decides_its_dispute_and_a_resolved_milestones_tasks_stay() {
         let set_caller = ink::env::test::set_caller::<ink::env::DefaultEnvironment>;
         let client = AccountId::from([1; 32]);
         let coordinator = AccountId::from([9; 32]);
@@ -776,13 +776,22 @@ mod tests {
             proposal_revision: 1,
             context_event_cursor: 0,
         });
-        for decider in [client, coordinator, worker] {
+        // A worker on another milestone of the project is on it too.
+        let elsewhere = AccountId::from([7; 32]);
+        let mut other = data.project.proposals[0].milestones[0].clone();
+        other.milestone_id = [42; 16];
+        other.status = None;
+        other.assignments.truncate(1);
+        other.assignments[0].worker = elsewhere;
+        data.project.proposals[0].milestones.push(other);
+        for decider in [client, coordinator, worker, elsewhere] {
             set_caller(decider);
             assert_eq!(
                 data.resolve_dispute([11; 16], 50),
                 Err(String::from("dispute_party_cannot_decide"))
             );
         }
+        data.project.proposals[0].milestones.pop();
         data.project.proposals[0].milestones[0].status = Some(MilestoneStatus::Resolved);
         data.project.active_dispute_id = None;
         set_caller(coordinator);
