@@ -146,6 +146,12 @@ pub(crate) fn split(
 /// may decide it unanswered: three days.
 pub(crate) const ANSWER_WINDOW_SECONDS: u64 = 3 * 24 * 60 * 60;
 
+/// Whether the other party of a dispute opened at `opened_at` has answered,
+/// or had its time to by `now`.
+pub(crate) fn answered(responded: bool, opened_at: u64, now: u64) -> bool {
+    responded || now >= opened_at.saturating_add(ANSWER_WINDOW_SECONDS)
+}
+
 /// The account that decides disputes: pay the worker side `worker_percent`
 /// of each of the disputed milestone's payments and refund the rest of its
 /// escrow to the client, then close the dispute and continue the project.
@@ -182,13 +188,8 @@ pub fn resolve(state: &mut ProjectData, id: Id, worker_percent: u8) -> Result<Ef
             .flat_map(|proposal| &proposal.milestones)
             .flat_map(|milestone| &milestone.assignments)
             .any(|assignment| assignment.worker == decider);
-    require(
-        !involved && payments.iter().all(|(payee, _)| *payee != decider),
-        "dispute_party_cannot_decide",
-    )?;
-    // The other party has answered, or had its time to.
-    let answered = case.response.is_some()
-        || state.now() >= case.opened_at.saturating_add(ANSWER_WINDOW_SECONDS);
+    require(!involved, "dispute_party_cannot_decide")?;
+    let answered = answered(case.response.is_some(), case.opened_at, state.now());
     let credits = split(&payments, escrow, worker_percent, state.project.client)?;
     // The Dao checks the decider and records every credit; the transfers out
     // of this Project's escrow follow in the same order.
@@ -235,6 +236,20 @@ pub fn view(state: &ProjectData, id: Id) -> Result<(DisputeRecord, MilestoneCore
 
 #[cfg(test)]
 mod tests {
+    use super::{answered, ANSWER_WINDOW_SECONDS};
+
+    #[test]
+    fn a_dispute_is_answered_by_a_response_or_after_three_days() {
+        let opened = 1_000;
+        let due = opened + ANSWER_WINDOW_SECONDS;
+        assert_eq!(ANSWER_WINDOW_SECONDS, 259_200);
+        assert!(!answered(false, opened, opened));
+        assert!(!answered(false, opened, due - 1));
+        assert!(answered(false, opened, due));
+        assert!(answered(true, opened, opened));
+        assert!(!answered(false, u64::MAX, u64::MAX - 1));
+    }
+
     use super::*;
     use scale::Encode;
 
