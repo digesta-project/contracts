@@ -903,6 +903,48 @@ fn the_operator_sets_governance_once_and_governance_decides_after() {
 }
 
 #[ink::test]
+fn a_coordinator_settles_a_dispute_while_in_coordinator_mode() {
+    let accounts = ink::env::test::default_accounts::<ink::env::DefaultEnvironment>();
+    let set_caller = ink::env::test::set_caller::<ink::env::DefaultEnvironment>;
+    let mut data = with_project();
+    data.projects.project_code = None;
+    register(&mut data, accounts.django, 13, &[], Vec::new());
+    register(&mut data, accounts.frank, 14, &[], Vec::new());
+    set_caller(accounts.alice);
+    data.set_governance(accounts.charlie).unwrap();
+    let settle = |data: &mut Dao, decider| {
+        set_caller(accounts.alice);
+        data.settle_dispute(decider, ink::prelude::vec![(accounts.bob, 1)])
+    };
+    // A worker, even an eligible one, is not a coordinator until it
+    // chooses the mode.
+    for decider in [accounts.django, accounts.frank] {
+        assert_eq!(
+            settle(&mut data, decider),
+            Err(String::from("dispute_resolver_required"))
+        );
+    }
+    data.promote_coordinator(accounts.django).unwrap();
+    assert_eq!(
+        settle(&mut data, accounts.django),
+        Err(String::from("dispute_resolver_required"))
+    );
+    set_caller(accounts.django);
+    data.set_worker_mode(WorkerMode::Coordinator).unwrap();
+    settle(&mut data, accounts.django).unwrap();
+    assert_eq!(data.bank.balance(accounts.bob), 1);
+    // Governance still decides alongside the coordinators.
+    settle(&mut data, accounts.charlie).unwrap();
+    // Back in worker mode, it no longer decides.
+    set_caller(accounts.django);
+    data.set_worker_mode(WorkerMode::Worker).unwrap();
+    assert_eq!(
+        settle(&mut data, accounts.django),
+        Err(String::from("dispute_resolver_required"))
+    );
+}
+
+#[ink::test]
 fn settle_dispute_credits_only_for_a_registered_project_and_the_resolver() {
     let accounts = ink::env::test::default_accounts::<ink::env::DefaultEnvironment>();
     let set_caller = ink::env::test::set_caller::<ink::env::DefaultEnvironment>;

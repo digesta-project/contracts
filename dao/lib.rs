@@ -548,8 +548,8 @@ pub mod dao {
         }
 
         /// Registered-Project hook for a dispute's decision: check that
-        /// `decider` decides disputes, then record the credits in order. The
-        /// Project performs the asset transfers.
+        /// `decider` decides disputes or is a coordinator, then record the
+        /// credits in order. The Project performs the asset transfers.
         #[ink(message)]
         pub fn settle_dispute(
             &mut self,

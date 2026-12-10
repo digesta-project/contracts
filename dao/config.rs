@@ -50,16 +50,23 @@ pub(crate) fn set_governance(dao: &mut Dao, account: AccountId) -> Result<()> {
 }
 
 /// Record the payments of a dispute's decision for the calling Project:
-/// `decider` must be the account that decides disputes, and each credit is
-/// recorded in order. The Project performs the asset transfers.
+/// `decider` must be the account that decides disputes or a coordinator, and
+/// each credit is recorded in order. The Project refuses a decider the
+/// decision pays, which excludes the project's own coordinator, and performs
+/// the asset transfers.
 pub(crate) fn settle_dispute(
     dao: &mut Dao,
     decider: AccountId,
     credits: Vec<(AccountId, u64)>,
 ) -> Result<()> {
     dao.calling_project()?;
+    let coordinator = dao
+        .members
+        .workers
+        .get(decider)
+        .is_some_and(|worker| worker.mode == WorkerMode::Coordinator);
     require(
-        decider == dispute_resolver(dao),
+        coordinator || decider == dispute_resolver(dao),
         "dispute_resolver_required",
     )?;
     for (account, amount) in credits {
