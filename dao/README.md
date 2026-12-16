@@ -99,6 +99,10 @@ is recorded but does not filter candidates.
   each account a Project pays less than the minimum while it holds none. Dao
   must hold the asset; otherwise those steps fail with
   `payment_minimum_unavailable`.
+- **After a change of asset,** approved Projects still pay in the old one, so
+  Dao should keep some of it: a Project's payment of less than the minimum to
+  an empty account takes the minimum from Dao's holding of the Project's
+  asset. Each gift is small, but anyone who joins can cause a few.
 
 ## How Dao works with Projects
 
