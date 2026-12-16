@@ -90,7 +90,8 @@ is recorded but does not filter candidates.
   that, no team is assigned.
 - **Every Project holds the asset's minimum.** Dao gives a Project one unit
   of the asset when it holds none, so that payments out of its escrow never
-  close its account.
+  close its account. The unit comes from Dao's own holding, so Dao must hold
+  the asset for a Project to be created.
 
 ## How Dao works with Projects
 

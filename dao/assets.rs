@@ -1,5 +1,5 @@
 //! Kreivo extension 0, functions 0/1/2. Amounts are raw u128 asset-1 units.
-//! Technical minima are provided separately; Preserve never reduces a payout.
+//! A deposit keeps the caller's account alive (Preserve): the asset's minimum stays.
 use ink::{
     env::chain_extension::{ChainExtensionMethod, FromStatusCode},
     prelude::string::String,
