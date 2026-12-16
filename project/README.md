@@ -47,10 +47,11 @@ names a role, skills, minutes and a budget.
 After the coordinator submits a proposal, the client first accepts the planning
 and then approves the proposal. The approval does all of this as one step:
 
-1. The client must hold more than the proposal's total: the asset's minimum
-   of one unit stays in the client's account. Otherwise the approval fails
-   with `insufficient_balance`.
-2. Dao picks a worker for every requirement and reserves the minutes.
+1. Dao picks a worker for every requirement, reserves the minutes, and names
+   the payment asset. The Project pays in that asset from then on.
+2. The client must hold the proposal's total and the asset's minimum, which
+   stays in the client's account. Otherwise the approval fails with
+   `insufficient_balance`.
 3. The total moves from the client's account into the Project.
 4. The Project records the team and starts the first milestone.
 

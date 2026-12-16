@@ -1,7 +1,6 @@
 #![cfg_attr(not(feature = "std"), no_std, no_main)]
 
 pub mod assets;
-pub mod bank;
 pub mod calendar;
 mod catalog;
 mod config;
@@ -9,6 +8,7 @@ mod factory;
 mod indices;
 pub mod matching;
 mod members;
+mod payments;
 mod projects;
 mod read_cache;
 mod registry;
@@ -18,7 +18,7 @@ mod tests;
 
 #[ink::contract]
 pub mod dao {
-    use crate::bank::Bank;
+    use crate::assets::{AssetId, PaymentAsset};
     use crate::calendar::{CalendarDefinition, CalendarView, ReservationView, Week, WeekWindow};
     pub(crate) use crate::indices::insert as insert_sorted;
     use crate::{
@@ -33,6 +33,8 @@ pub mod dao {
     pub type Id = [u8; 16];
     pub type MilestoneIdentity = (Id, Id);
     pub type ProjectIdentities = Vec<(Id, Vec<MilestoneIdentity>)>;
+    /// Each milestone's assignments: requirement key and worker.
+    pub type Teams = Vec<Vec<(u32, AccountId)>>;
 
     /// Fixed-size reference to one immutable adapter-owned creation record.
     #[derive(Debug, Clone, PartialEq, Eq, scale::Encode, scale::Decode)]
@@ -238,7 +240,6 @@ pub mod dao {
         pub(crate) projects: crate::projects::Projects,
         pub(crate) ids: crate::registry::PublicIds,
         pub(crate) calendars: crate::calendar::Calendars,
-        pub(crate) bank: Bank,
     }
 
     impl Dao {
@@ -258,13 +259,13 @@ pub mod dao {
                     score_policy: ScorePolicy::default(),
                     compensation_percent: 10,
                     governance: Default::default(),
+                    payment: Default::default(),
                 },
                 catalog: Default::default(),
                 members: Default::default(),
                 projects: crate::projects::Projects::new(),
                 ids: Default::default(),
                 calendars: Default::default(),
-                bank: Bank::default(),
             };
             result.seed_catalog(seed)?;
             Ok(result)
@@ -276,11 +277,14 @@ pub mod dao {
             crate::projects::configure_project_code(self, code)
         }
 
-        /// Operator-only, once: money is covered from now on, and every
-        /// Project holds the asset's minimum.
+        /// Operator-only, at any time: pay Projects approved from now on in
+        /// `asset`, keeping `minimum` of it in every account they pay. The
+        /// minimum must be at least the asset's `min_balance`. The Dao must
+        /// hold more than `minimum` of `asset`, and gives the minimum to each
+        /// approved Project and to each account a Project pays less than it.
         #[ink(message)]
-        pub fn configure_accounting(&mut self) -> Result<()> {
-            crate::bank::configure_accounting(self)
+        pub fn set_payment_asset(&mut self, asset: AssetId, minimum: u128) -> Result<()> {
+            crate::payments::set_payment_asset(self, asset, minimum)
         }
 
         /// The account that decides disputes: governance once set, the
@@ -462,9 +466,11 @@ pub mod dao {
 
         // Money.
 
+        /// The asset new Projects are paid in, and the minimum every account
+        /// keeps.
         #[ink(message)]
-        pub fn accounting_enabled(&self) -> bool {
-            crate::bank::accounting_enabled(self)
+        pub fn payment_asset(&self) -> Option<PaymentAsset> {
+            crate::payments::payment_asset(self)
         }
 
         // Validation queries.
@@ -511,8 +517,9 @@ pub mod dao {
         }
 
         /// Registered-Project hook for an approval: select and reserve the
-        /// team of the calling Project. The Project takes the escrow from the
-        /// client.
+        /// team of the calling Project, give the Project the payment asset's
+        /// minimum, and return the asset. The Project takes the escrow from
+        /// the client.
         #[ink(message)]
         pub fn assign_project_team(
             &mut self,
@@ -520,8 +527,16 @@ pub mod dao {
             coordinator: AccountId,
             milestones: Vec<Milestone>,
             seed: [u8; 32],
-        ) -> Result<Vec<Vec<(u32, AccountId)>>> {
+        ) -> Result<(Teams, PaymentAsset)> {
             crate::matching::assign_project_team(self, client, coordinator, milestones, seed)
+        }
+
+        /// Registered-Project hook before paying `account` less than the
+        /// minimum: give `account` the minimum of `payment` unless it holds
+        /// some, so that the chain accepts the payment.
+        #[ink(message)]
+        pub fn provide_minimum(&mut self, payment: PaymentAsset, account: AccountId) -> Result<()> {
+            crate::payments::provide_minimum(self, payment, account)
         }
 
         /// Project-controller hook for a new task: check that the assignees

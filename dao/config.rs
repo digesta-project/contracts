@@ -1,4 +1,5 @@
 //! DAO authorities and configurable policies.
+use crate::assets::PaymentAsset;
 use crate::dao::*;
 use crate::reputation::ScorePolicy;
 use ink::codegen::Env as _;
@@ -15,6 +16,8 @@ pub(crate) struct Config {
     pub(crate) compensation_percent: u8,
     /// The account that decides disputes. Until it is set, the operator does.
     pub(crate) governance: Lazy<AccountId, ManualKey<58>>,
+    /// The asset new Projects are paid in. Until it is set, none is approved.
+    pub(crate) payment: Lazy<PaymentAsset, ManualKey<59>>,
 }
 
 impl Dao {

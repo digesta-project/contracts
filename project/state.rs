@@ -56,6 +56,7 @@ impl Project {
                 content: header.content,
                 planning: header.planning,
                 execution_escrow: header.execution_escrow,
+                payment: header.payment,
                 cancelled: header.cancelled,
                 completed: header.completed,
                 active_dispute_id: header.active_dispute_id,
@@ -126,6 +127,7 @@ fn project_record(data: &ProjectData) -> ProjectRecord {
         planning: project.planning.clone(),
         proposals: count(project.proposals.len()),
         execution_escrow: project.execution_escrow,
+        payment: project.payment,
         cancelled: project.cancelled,
         completed: project.completed,
         evaluations: count(project.evaluations.len()),
@@ -471,7 +473,6 @@ mod tests {
                     revision: 1,
                     status: PlanningStatus::Accepted,
                     quote: None,
-                    escrow: 0,
                     frozen: false,
                 },
                 proposals: vec![ProposalCore {
@@ -490,6 +491,7 @@ mod tests {
                     compensation_policy: None,
                 }],
                 execution_escrow: 0,
+                payment: None,
                 cancelled: false,
                 completed: false,
                 evaluations: vec![

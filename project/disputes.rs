@@ -6,7 +6,7 @@ use crate::{
     project::ProjectData,
     types::*,
 };
-use dao::{assets, dao::Effect};
+use dao::dao::Effect;
 use ink::{
     codegen::Env,
     prelude::{string::String, vec::Vec},
@@ -194,7 +194,7 @@ pub fn resolve(state: &mut ProjectData, id: Id, worker_percent: u8) -> Result<Ef
     // The Dao checks the decider; the payments leave this Project's escrow.
     state.dao().settle_dispute(decider, answered)?;
     for (account, amount) in credits {
-        assets::transfer(u128::from(amount), account)?;
+        crate::execution::pay(state, account, amount)?;
     }
     let now = state.now();
     let case = state

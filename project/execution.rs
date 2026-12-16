@@ -58,10 +58,23 @@ fn current_mut(milestone: &mut MilestoneCore) -> Result<&mut CompletionSubmissio
         .last_mut()
         .ok_or_else(|| String::from("submission_not_current"))
 }
-/// Whether an account holding `balance` of the asset can pay `total` and
-/// keep the asset's minimum of one unit.
-fn affords(balance: u128, total: u64) -> bool {
-    balance > u128::from(total)
+/// Pay `amount` of the Project's payment asset to `account` out of its
+/// escrow. An account that holds none of the asset is first given the
+/// minimum by the Dao when `amount` is below it, since the chain refuses to
+/// open an account with less.
+pub(crate) fn pay(state: &ProjectData, account: AccountId, amount: u64) -> Result<()> {
+    let payment = state
+        .project
+        .payment
+        .ok_or_else(|| String::from("invalid_project_state"))?;
+    let amount = u128::from(amount);
+    if amount == 0 {
+        return Ok(());
+    }
+    if amount < payment.minimum && assets::balance(payment.asset, account)? == 0 {
+        state.dao().provide_minimum(payment, account)?;
+    }
+    assets::transfer(payment.asset, amount, account)
 }
 
 pub fn approve(
@@ -116,20 +129,26 @@ pub fn approve(
                 .collect(),
         })
         .collect();
-    // The client calls the Project, so the extension's deposit takes the
-    // escrow from the client. It keeps the asset's minimum in the client's
-    // account, so the client must hold more than the total.
-    require(
-        total == 0 || affords(assets::balance(state.project.client)?, total),
-        "insufficient_balance",
-    )?;
-    let teams = state.dao().assign_project_team(
+    // The Dao reserves the team and names the asset; a refusal below
+    // reverts the reservation.
+    let (teams, payment) = state.dao().assign_project_team(
         state.project.client,
         state.project.coordinator,
         milestones,
         seed,
     )?;
-    assets::deposit(u128::from(total))?;
+    // The client calls the Project, so the extension's deposit takes the
+    // escrow from the client. It keeps the minimum in the client's account.
+    require(
+        total == 0
+            || payment.affords(
+                assets::balance(payment.asset, state.project.client)?,
+                u128::from(total),
+            ),
+        "insufficient_balance",
+    )?;
+    assets::deposit(payment.asset, u128::from(total))?;
+    state.project.payment = Some(payment);
     for (position, milestone) in proposal.milestones.iter_mut().enumerate() {
         let assignments = teams
             .get(position)
@@ -362,7 +381,7 @@ pub fn accept(
     // The Dao applies the ratings; the payments leave this Project's escrow.
     state.dao().settle_milestone(votes)?;
     for (account, amount) in payments {
-        assets::transfer(u128::from(amount), account)?;
+        pay(state, account, amount)?;
     }
     let origin = state.env().caller();
     let now = state.now();
@@ -496,17 +515,4 @@ pub fn evaluate(state: &mut ProjectData, ratings: Vec<AccountRating>) -> Result<
         ratings,
     });
     Ok(state.effect(36, state.project.project_id))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::affords;
-
-    #[test]
-    fn a_client_pays_a_total_only_while_keeping_the_assets_minimum() {
-        assert!(!affords(0, 1));
-        assert!(!affords(100, 100));
-        assert!(affords(101, 100));
-        assert!(affords(u128::from(u64::MAX) + 1, u64::MAX));
-    }
 }

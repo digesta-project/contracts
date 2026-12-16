@@ -2,6 +2,7 @@
 //! progress of its milestones. Tasks, submissions and evaluations have storage
 //! entries of their own.
 use crate::types::*;
+use dao::assets::PaymentAsset;
 use dao::dao::MetadataReferenceV1;
 use ink::{
     prelude::{string::String, vec::Vec},
@@ -61,7 +62,7 @@ impl StoredDelivery {
 record!(ProjectRecord {
     project_id: Id, created_at: Option<u64>, client: AccountId, coordinator: AccountId,
     content: MetadataReferenceV1, planning: PlanningView, proposals: u32,
-    execution_escrow: u64, cancelled: bool, completed: bool, evaluations: u32,
+    execution_escrow: u64, payment: Option<PaymentAsset>, cancelled: bool, completed: bool, evaluations: u32,
     active_dispute_id: Option<Id>, reasons: u32, disputes: u32
 });
 record!(StoredProposal {

@@ -90,8 +90,8 @@ goes on.
 
 ## How money moves
 
-The contracts use one asset of the Kreivo chain, and an account's balance is
-what it holds of it. The asset reaches an account from outside the contracts,
+The contracts pay in one asset of the Kreivo chain, which Dao's operator
+chooses, and an account's balance is what it holds of it. The asset reaches an account from outside the contracts,
 for example from a payment provider, and moves between accounts and contracts:
 
 | Step | Where the asset goes |
@@ -100,13 +100,16 @@ for example from a payment provider, and moves between accounts and contracts:
 | The client accepts a milestone | From the Project to the coordinator and each worker |
 | A dispute is resolved at a percentage | From the Project to each payee, that share of their payment, and the rest of the milestone to the client |
 
-- **An account keeps the asset's minimum.** A client must hold more than a
-  proposal's total to approve it.
+- **An account keeps the asset's minimum.** A client must hold a proposal's
+  total and the minimum to approve it. Dao gives the minimum to a Project when
+  it is approved, and to an account that holds none before a Project pays it
+  less than that.
 
 - **Who gets how much is fixed in the proposal.** The coordinator gets the
   organization's compensation percent of each milestone, and the workers share
   the rest in proportion to their minutes.
-- **Amounts are whole units.** There are no fractions, and every sum is checked.
+- **Amounts are whole units** of the asset, below 2^64. There are no fractions,
+  and every sum is checked.
 
 ## Design
 

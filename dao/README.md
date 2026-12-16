@@ -86,12 +86,19 @@ is recorded but does not filter candidates.
 - **A balance is the asset an account holds.** Dao keeps no balances. Anyone
   who sends the asset to an account funds it, as the
   [overview](../README.md#how-money-moves) shows.
-- **Money is covered** once the operator calls `configure_accounting`. Before
-  that, no team is assigned.
-- **Every Project holds the asset's minimum.** Dao gives a Project one unit
-  of the asset when it holds none, so that payments out of its escrow never
-  close its account. The unit comes from Dao's own holding, so Dao must hold
-  the asset for a Project to be created.
+- **The operator chooses the payment asset** with `set_payment_asset`: any
+  asset of Kreivo's Assets pallet, and the minimum every account keeps of it.
+  The minimum must be at least the asset's `min_balance`, which a contract
+  cannot read, and the asset should be sufficient, so that an account can hold
+  it without other funds. Until an asset is set, no proposal is approved. The
+  operator may change it at any time: a Project keeps the asset it was
+  approved with.
+- **Dao gives the minimum.** Payments out of a Project keep the minimum in it,
+  and the chain refuses to open an account with less than the minimum. So Dao
+  gives the minimum, from its own holding, to each Project it approves and to
+  each account a Project pays less than the minimum while it holds none. Dao
+  must hold the asset; otherwise those steps fail with
+  `payment_minimum_unavailable`.
 
 ## How Dao works with Projects
 
@@ -111,8 +118,8 @@ is recorded but does not filter candidates.
 | Any account | `register_worker`, `create_project` and most reads |
 | A registered worker | `update_qualifications`, `set_calendar`, `set_worker_mode`, `create_skill_request` |
 | The operator, once; then governance | `set_governance` |
-| The operator | `configure_project_code`, `configure_accounting`, `promote_coordinator`, `upsert_catalog_entry`, `delete_catalog_entry`, `decide_skill_request`, `set_compensation_policy`, `set_score_policy` |
-| A Project that Dao created | `record_proposal`, `record_submission`, `assign_project_team`, `settle_milestone`, `settle_dispute`, `register_dispute`, `append_reason`, `assign_team`, `select_coordinator`, `reserve_calendar`, `allocate_task`, `apply_reputation`, `set_proposal_references` |
+| The operator | `configure_project_code`, `set_payment_asset`, `promote_coordinator`, `upsert_catalog_entry`, `delete_catalog_entry`, `decide_skill_request`, `set_compensation_policy`, `set_score_policy` |
+| A Project that Dao created | `record_proposal`, `record_submission`, `assign_project_team`, `provide_minimum`, `settle_milestone`, `settle_dispute`, `register_dispute`, `append_reason`, `assign_team`, `select_coordinator`, `reserve_calendar`, `allocate_task`, `apply_reputation`, `set_proposal_references` |
 
 - **Private reads.** A skill request is shown to its requester and the
   operator.
@@ -133,7 +140,7 @@ is recorded but does not filter candidates.
 | [matching.rs](matching.rs) | Choosing a coordinator and a team |
 | [calendar.rs](calendar.rs) | Calendars and reservations |
 | [projects.rs](projects.rs) | Creating Projects, their records and the checks on their calls |
-| [bank.rs](bank.rs), [assets.rs](assets.rs) | Whether money is covered, the Projects' minimum, and the calls that move the asset |
+| [payments.rs](payments.rs), [assets.rs](assets.rs) | The payment asset, the minimum Dao gives, and the calls that move an asset |
 | [reputation.rs](reputation.rs) | Score arithmetic and comparison |
 | [registry.rs](registry.rs) | The IDs in use |
 | [indices.rs](indices.rs), [read_cache.rs](read_cache.rs) | Sorted lists in storage, and values a message has already read |

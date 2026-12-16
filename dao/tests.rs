@@ -152,7 +152,10 @@ fn fresh() -> Dao {
     )
     .unwrap();
     data.projects.project_code = Some(Hash::from([2; 32]));
-    data.bank.configure().unwrap();
+    data.config.payment.set(&crate::assets::PaymentAsset {
+        asset: crate::assets::AssetId::Here(1),
+        minimum: 10,
+    });
     data
 }
 #[ink::test]
@@ -449,9 +452,9 @@ impl ink::env::test::ChainExtension for Assets {
         let moved = match func_id {
             0 => 0,
             _ => {
-                <(u8, u32, u128) as scale::Decode>::decode(&mut &input[..])
+                <(crate::assets::AssetId, u128) as scale::Decode>::decode(&mut &input[..])
                     .unwrap()
-                    .2
+                    .1
             }
         };
         scale::Encode::encode_to(&moved, output);
@@ -578,7 +581,7 @@ fn settle_milestone_applies_each_vote_in_order() {
 }
 
 #[ink::test]
-fn assign_project_team_reserves_the_calling_projects_team_once_money_is_covered() {
+fn assign_project_team_reserves_the_calling_projects_team_once_a_payment_asset_is_set() {
     let accounts = ink::env::test::default_accounts::<ink::env::DefaultEnvironment>();
     let mut data = with_project();
     let first = crate::calendar::Week::new(2026, 1).unwrap();
@@ -631,28 +634,32 @@ fn assign_project_team_reserves_the_calling_projects_team_once_money_is_covered(
             },
         ]
     };
-    // Before money is covered, nothing is reserved.
-    let covered = core::mem::take(&mut data.bank);
+    // Before a payment asset is set, nothing is reserved.
+    let payment = data.config.payment.get().unwrap();
+    ink::env::clear_contract_storage(&59u32);
     assert_eq!(
         data.assign_project_team(accounts.eve, accounts.django, milestones(), [0; 32]),
-        Err(String::from("incomplete_money_coverage"))
+        Err(String::from("payment_asset_missing"))
     );
     assert!(data
         .calendar(accounts.django)
         .unwrap()
         .reservations
         .is_empty());
-    data.bank = covered;
+    data.config.payment.set(&payment);
     // First week: Bob outranks Charlie, and a worker fills one slot of a
     // milestone. Second week: Frank outranks both, and a worker of an
     // earlier milestone is preferred to him. No choice here is a tie, so
     // the seed draws nothing.
     assert_eq!(
         data.assign_project_team(accounts.eve, accounts.django, milestones(), [0; 32]),
-        Ok(ink::prelude::vec![
-            ink::prelude::vec![(1, accounts.bob), (2, accounts.charlie)],
-            ink::prelude::vec![(1, accounts.bob)],
-        ])
+        Ok((
+            ink::prelude::vec![
+                ink::prelude::vec![(1, accounts.bob), (2, accounts.charlie)],
+                ink::prelude::vec![(1, accounts.bob)],
+            ],
+            payment
+        ))
     );
     let reserved = |data: &Dao, account| -> Vec<_> {
         data.calendar(account)
@@ -713,7 +720,7 @@ fn equal_candidates_are_drawn_from_one_stream_in_account_order() {
             skill_ids: ink::prelude::vec![7],
             minutes: 10,
         };
-        let teams = data
+        let (teams, _) = data
             .assign_project_team(
                 accounts.eve,
                 accounts.django,
