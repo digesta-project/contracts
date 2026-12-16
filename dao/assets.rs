@@ -24,7 +24,12 @@ pub fn balance(account: AccountId) -> Result<u128> {
         .call(&(0, 1, account))
         .map_err(|_| String::from("asset_transfer_failed"))
 }
+/// Moving nothing does nothing: the chain refuses a transfer that would leave
+/// a new account below the asset's minimum, even of zero.
 pub fn deposit(amount: u128) -> Result<()> {
+    if amount == 0 {
+        return Ok(());
+    }
     let moved = ChainExtensionMethod::build(1)
         .input::<(u8, u32, u128)>()
         .output::<u128, false>()
@@ -34,6 +39,9 @@ pub fn deposit(amount: u128) -> Result<()> {
     exact(moved, amount)
 }
 pub fn transfer(amount: u128, beneficiary: AccountId) -> Result<()> {
+    if amount == 0 {
+        return Ok(());
+    }
     let moved = ChainExtensionMethod::build(2)
         .input::<(u8, u32, u128, AccountId)>()
         .output::<u128, false>()
