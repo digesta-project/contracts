@@ -218,18 +218,19 @@ pub(crate) fn assign_team(
     select_team(dao, project_id, client, coordinator, milestones, seed)
 }
 
-/// Debit the client's balance for the escrow, then select and reserve the
-/// team of the calling Project.
-pub(crate) fn fund_and_assign_team(
+/// Select and reserve the team of the calling Project, once money is
+/// covered.
+pub(crate) fn assign_project_team(
     dao: &mut Dao,
     client: AccountId,
-    escrow: u64,
     coordinator: AccountId,
     milestones: Vec<Milestone>,
     seed: [u8; 32],
 ) -> Result<Vec<Vec<(u32, AccountId)>>> {
     let project_id = dao.calling_project()?;
-    dao.bank.debit(client, escrow)?;
+    if !dao.bank.enabled() {
+        return Err(String::from("incomplete_money_coverage"));
+    }
     select_team(dao, project_id, client, coordinator, milestones, seed)
 }
 

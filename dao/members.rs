@@ -183,14 +183,10 @@ pub(crate) fn validate_task_assignees(dao: &Dao, accounts: Vec<AccountId>) -> Re
 }
 
 /// Settle a milestone of the calling Project: apply each vote to its
-/// account's score, then credit each account, in the order given. A vote
+/// account's score, in the order given. A vote
 /// counts its stars in exact hundredths, blended with the client's score by
 /// the score policy when `client_stars` is set.
-pub(crate) fn settle_milestone(
-    dao: &mut Dao,
-    votes: Vec<SettlementVote>,
-    credits: Vec<(AccountId, u64)>,
-) -> Result<()> {
+pub(crate) fn settle_milestone(dao: &mut Dao, votes: Vec<SettlementVote>) -> Result<()> {
     dao.calling_project()?;
     let policy = dao.config.score_policy;
     for vote in votes {
@@ -207,9 +203,6 @@ pub(crate) fn settle_milestone(
         };
         *target = reputation::add_hundredths(target, hundredths, vote.minutes, 1)?;
         dao.members.workers.insert(vote.account, &worker);
-    }
-    for (account, amount) in credits {
-        dao.bank.credit(account, amount)?;
     }
     Ok(())
 }

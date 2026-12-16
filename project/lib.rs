@@ -490,10 +490,6 @@ pub mod project {
                 "invalid_planning_state",
             )?;
             if self.dao().accounting_enabled() {
-                self.dao().record_balance_credit(
-                    self.project.coordinator,
-                    self.project.planning.escrow,
-                )?;
                 dao::assets::transfer(
                     u128::from(self.project.planning.escrow),
                     self.project.coordinator,

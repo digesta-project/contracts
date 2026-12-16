@@ -349,7 +349,7 @@ pub(crate) fn create_project(
     dao.projects.registered_projects.insert(address, &id);
     insert_sorted(&mut dao.projects.project_ids, id);
     if dao.bank.enabled() {
-        dao.bank.provision(address)?;
+        crate::bank::provision(address)?;
     }
     Ok(Effect {
         kind: 7,

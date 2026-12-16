@@ -18,7 +18,7 @@ mod tests;
 
 #[ink::contract]
 pub mod dao {
-    use crate::bank::{Bank, Deposit, FinancialProjection, Withdrawal};
+    use crate::bank::Bank;
     use crate::calendar::{CalendarDefinition, CalendarView, ReservationView, Week, WeekWindow};
     pub(crate) use crate::indices::insert as insert_sorted;
     use crate::{
@@ -276,10 +276,11 @@ pub mod dao {
             crate::projects::configure_project_code(self, code)
         }
 
-        /// Operator-only accounting initialization; mock funding is fixed at setup.
+        /// Operator-only, once: money is covered from now on, and every
+        /// Project holds the asset's minimum.
         #[ink(message)]
-        pub fn configure_accounting(&mut self, mock_funding: bool) -> Result<()> {
-            crate::bank::configure_accounting(self, mock_funding)
+        pub fn configure_accounting(&mut self) -> Result<()> {
+            crate::bank::configure_accounting(self)
         }
 
         /// The account that decides disputes: governance once set, the
@@ -459,53 +460,11 @@ pub mod dao {
             crate::projects::disputes(self)
         }
 
-        // Account funding and withdrawals.
+        // Money.
 
         #[ink(message)]
         pub fn accounting_enabled(&self) -> bool {
             crate::bank::accounting_enabled(self)
-        }
-
-        /// Operator-only fixture funding; requires mock funding to be enabled.
-        #[ink(message)]
-        pub fn fund_account(&mut self, account: AccountId, amount: u64) -> Result<Effect> {
-            crate::bank::fund_account(self, account, amount)
-        }
-
-        #[ink(message)]
-        pub fn create_deposit(&mut self, amount: u64, seed: [u8; 32]) -> Result<Effect> {
-            crate::bank::create_deposit(self, amount, seed)
-        }
-
-        #[ink(message)]
-        pub fn confirm_deposit(&mut self, id: Id) -> Result<Effect> {
-            crate::bank::confirm_deposit(self, id)
-        }
-
-        #[ink(message)]
-        pub fn deposit(&self, id: Id) -> Result<Deposit> {
-            crate::bank::deposit(self, id)
-        }
-
-        #[ink(message)]
-        pub fn create_withdrawal(&mut self, amount: u64, seed: [u8; 32]) -> Result<Effect> {
-            crate::bank::create_withdrawal(self, amount, seed)
-        }
-
-        #[ink(message)]
-        pub fn cancel_withdrawal(&mut self, id: Id) -> Result<Effect> {
-            crate::bank::cancel_withdrawal(self, id)
-        }
-
-        #[ink(message)]
-        pub fn withdrawal(&self, id: Id) -> Result<Withdrawal> {
-            crate::bank::withdrawal(self, id)
-        }
-
-        /// Operator-only account balances, issuance, deposit and withdrawal records.
-        #[ink(message)]
-        pub fn financial_projection(&self) -> Result<FinancialProjection> {
-            crate::bank::financial_projection(self)
         }
 
         // Validation queries.
@@ -536,52 +495,33 @@ pub mod dao {
         }
 
         /// Registered-Project hook for a milestone's settlement: apply the
-        /// votes, then record the credits, each in order. The Project performs
-        /// the asset transfers.
+        /// votes in order. The Project pays out of its escrow.
         #[ink(message)]
-        pub fn settle_milestone(
-            &mut self,
-            votes: Vec<SettlementVote>,
-            credits: Vec<(AccountId, u64)>,
-        ) -> Result<()> {
-            crate::members::settle_milestone(self, votes, credits)
+        pub fn settle_milestone(&mut self, votes: Vec<SettlementVote>) -> Result<()> {
+            crate::members::settle_milestone(self, votes)
         }
 
         /// Registered-Project hook for a dispute's decision: check that
         /// `decider` decides disputes, or is a coordinator while the Dao has
         /// no governance and the dispute was `answered` or its time to
-        /// answer is over; then record the credits in order. The Project
-        /// performs the asset transfers.
+        /// answer is over. The Project pays out of its escrow.
         #[ink(message)]
-        pub fn settle_dispute(
-            &mut self,
-            decider: AccountId,
-            answered: bool,
-            credits: Vec<(AccountId, u64)>,
-        ) -> Result<()> {
-            crate::config::settle_dispute(self, decider, answered, credits)
+        pub fn settle_dispute(&mut self, decider: AccountId, answered: bool) -> Result<()> {
+            crate::config::settle_dispute(self, decider, answered)
         }
 
-        /// Registered-Project hook for an approval: debit the client's balance
-        /// for the escrow, then select and reserve the team of the calling
-        /// Project. The Project performs the asset deposit.
+        /// Registered-Project hook for an approval: select and reserve the
+        /// team of the calling Project. The Project takes the escrow from the
+        /// client.
         #[ink(message)]
-        pub fn fund_and_assign_team(
+        pub fn assign_project_team(
             &mut self,
             client: AccountId,
-            escrow: u64,
             coordinator: AccountId,
             milestones: Vec<Milestone>,
             seed: [u8; 32],
         ) -> Result<Vec<Vec<(u32, AccountId)>>> {
-            crate::matching::fund_and_assign_team(
-                self,
-                client,
-                escrow,
-                coordinator,
-                milestones,
-                seed,
-            )
+            crate::matching::assign_project_team(self, client, coordinator, milestones, seed)
         }
 
         /// Project-controller hook for a new task: check that the assignees
@@ -603,12 +543,6 @@ pub mod dao {
             qualifications: Option<Qualifications>,
         ) -> Result<u8> {
             crate::projects::record_proposal(self, identities, proposal_id, qualifications)
-        }
-
-        /// Registered-Project hook: credit accounting only; the Project performs the asset transfer.
-        #[ink(message)]
-        pub fn record_balance_credit(&mut self, account: AccountId, amount: u64) -> Result<()> {
-            crate::bank::record_balance_credit(self, account, amount)
         }
 
         /// Registered-Project hook: record a new submission after the ones

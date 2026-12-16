@@ -58,6 +58,12 @@ fn current_mut(milestone: &mut MilestoneCore) -> Result<&mut CompletionSubmissio
         .last_mut()
         .ok_or_else(|| String::from("submission_not_current"))
 }
+/// Whether an account holding `balance` of the asset can pay `total` and
+/// keep the asset's minimum of one unit.
+fn affords(balance: u128, total: u64) -> bool {
+    balance > u128::from(total)
+}
+
 pub fn approve(
     state: &mut ProjectData,
     proposal_id: Id,
@@ -110,11 +116,15 @@ pub fn approve(
                 .collect(),
         })
         .collect();
-    // Project is called directly by the verified client: extension deposit debits
-    // that client. Dao records free balance; it never substitutes as payer.
-    let teams = state.dao().fund_and_assign_team(
+    // The client calls the Project, so the extension's deposit takes the
+    // escrow from the client. It keeps the asset's minimum in the client's
+    // account, so the client must hold more than the total.
+    require(
+        total == 0 || affords(assets::balance(state.project.client)?, total),
+        "insufficient_balance",
+    )?;
+    let teams = state.dao().assign_project_team(
         state.project.client,
-        total,
         state.project.coordinator,
         milestones,
         seed,
@@ -349,9 +359,8 @@ pub fn accept(
     }
     let total = current.definition.total()?;
     let payments = payment_lines(state.project.coordinator, &current)?;
-    // The Dao applies the ratings and records every credit; the transfers
-    // out of this Project's escrow follow in the same order.
-    state.dao().settle_milestone(votes, payments.clone())?;
+    // The Dao applies the ratings; the payments leave this Project's escrow.
+    state.dao().settle_milestone(votes)?;
     for (account, amount) in payments {
         assets::transfer(u128::from(amount), account)?;
     }
@@ -487,4 +496,17 @@ pub fn evaluate(state: &mut ProjectData, ratings: Vec<AccountRating>) -> Result<
         ratings,
     });
     Ok(state.effect(36, state.project.project_id))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::affords;
+
+    #[test]
+    fn a_client_pays_a_total_only_while_keeping_the_assets_minimum() {
+        assert!(!affords(0, 1));
+        assert!(!affords(100, 100));
+        assert!(affords(101, 100));
+        assert!(affords(u128::from(u64::MAX) + 1, u64::MAX));
+    }
 }

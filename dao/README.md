@@ -2,7 +2,7 @@
 
 One Dao contract serves an organization. It keeps what all of its projects
 share: the members, their skills and availability, how teams are chosen,
-reputation, balances and the list of Project contracts. Each
+reputation and the list of Project contracts. Each
 [Project](../project/README.md) manages one piece of work and asks Dao for
 these shared parts.
 
@@ -81,19 +81,16 @@ is recorded but does not filter candidates.
 - **The score policy** is set by the operator. It holds the mix between the
   coordinator's and the client's ratings and the weight of the final ratings.
 
-## Accounting
+## Money
 
-- **A balance** is Dao's record of what an account has. A payment larger than
-  the balance fails with `insufficient_balance`.
-- **Deposits and withdrawals** go through the operator, as the
-  [overview](../README.md#how-money-moves) shows. A deposit is confirmed once.
-  A withdrawal stays pending until its owner or the operator cancels it.
-- **Projects** lower the client's balance at approval and raise the
-  coordinator's and the workers' at each acceptance.
-- **First use of an account.** Before an account's first payment Dao gives it
-  one unit of the asset, so that it exists on the chain. That unit is not part
-  of any balance. The account must hold none of the asset at that moment, or
-  the message is refused.
+- **A balance is the asset an account holds.** Dao keeps no balances. Anyone
+  who sends the asset to an account funds it, as the
+  [overview](../README.md#how-money-moves) shows.
+- **Money is covered** once the operator calls `configure_accounting`. Before
+  that, no team is assigned.
+- **Every Project holds the asset's minimum.** Dao gives a Project one unit
+  of the asset when it holds none, so that payments out of its escrow never
+  close its account.
 
 ## How Dao works with Projects
 
@@ -101,32 +98,27 @@ is recorded but does not filter candidates.
   once. It keeps each Project's address and knows which project a calling
   contract is.
 - **Dao trusts the Projects it created.** When a Project reports a settlement,
-  for example, Dao credits the accounts and amounts the Project names.
-- **Dao keeps IDs unique.** Projects, proposals, milestones, deliveries,
-  deposits and disputes share one space of 16-byte IDs, and Dao refuses one
+  for example, Dao applies the ratings the Project names.
+- **Dao keeps IDs unique.** Projects, proposals, milestones, deliveries
+  and disputes share one space of 16-byte IDs, and Dao refuses one
   that is already in use. Task numbers are handed out by Dao too.
 
 ## Who may call what
 
 | Caller | Messages |
 |---|---|
-| Any account | `register_worker`, `create_project`, `create_deposit`, `create_withdrawal` and most reads |
+| Any account | `register_worker`, `create_project` and most reads |
 | A registered worker | `update_qualifications`, `set_calendar`, `set_worker_mode`, `create_skill_request` |
-| The owner of a withdrawal, or the operator | `cancel_withdrawal` |
 | The operator, once; then governance | `set_governance` |
-| The operator | `configure_project_code`, `configure_accounting`, `promote_coordinator`, `upsert_catalog_entry`, `delete_catalog_entry`, `decide_skill_request`, `set_compensation_policy`, `set_score_policy`, `confirm_deposit`, `fund_account` |
-| A Project that Dao created | `record_proposal`, `record_submission`, `fund_and_assign_team`, `settle_milestone`, `settle_dispute`, `record_balance_credit`, `register_dispute`, `append_reason`, `assign_team`, `select_coordinator`, `reserve_calendar`, `allocate_task`, `apply_reputation`, `set_proposal_references` |
+| The operator | `configure_project_code`, `configure_accounting`, `promote_coordinator`, `upsert_catalog_entry`, `delete_catalog_entry`, `decide_skill_request`, `set_compensation_policy`, `set_score_policy` |
+| A Project that Dao created | `record_proposal`, `record_submission`, `assign_project_team`, `settle_milestone`, `settle_dispute`, `register_dispute`, `append_reason`, `assign_team`, `select_coordinator`, `reserve_calendar`, `allocate_task`, `apply_reputation`, `set_proposal_references` |
 
-- **Private reads.** A deposit or a withdrawal is shown to its owner and the
-  operator, a skill request to its requester and the operator, and the list of
-  all balances to the operator.
+- **Private reads.** A skill request is shown to its requester and the
+  operator.
 - **Test accounts.** Two accounts named at deployment can call the last six
   Project messages of the table, for testing Dao on its own: one of them
   `set_proposal_references`, the other the five before it. Setting the Project
   code closes that for good.
-- **Test funding.** `fund_account` credits an account directly. It works only
-  if test funding was turned on when accounting was set up, and that choice
-  cannot be changed.
 
 ## Reading the code
 
@@ -140,7 +132,7 @@ is recorded but does not filter candidates.
 | [matching.rs](matching.rs) | Choosing a coordinator and a team |
 | [calendar.rs](calendar.rs) | Calendars and reservations |
 | [projects.rs](projects.rs) | Creating Projects, their records and the checks on their calls |
-| [bank.rs](bank.rs), [assets.rs](assets.rs) | Balances, deposits, withdrawals and the calls that move the asset |
+| [bank.rs](bank.rs), [assets.rs](assets.rs) | Whether money is covered, the Projects' minimum, and the calls that move the asset |
 | [reputation.rs](reputation.rs) | Score arithmetic and comparison |
 | [registry.rs](registry.rs) | The IDs in use |
 | [indices.rs](indices.rs), [read_cache.rs](read_cache.rs) | Sorted lists in storage, and values a message has already read |

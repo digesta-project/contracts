@@ -191,11 +191,8 @@ pub fn resolve(state: &mut ProjectData, id: Id, worker_percent: u8) -> Result<Ef
     require(!involved, "dispute_party_cannot_decide")?;
     let answered = answered(case.response.is_some(), case.opened_at, state.now());
     let credits = split(&payments, escrow, worker_percent, state.project.client)?;
-    // The Dao checks the decider and records every credit; the transfers out
-    // of this Project's escrow follow in the same order.
-    state
-        .dao()
-        .settle_dispute(decider, answered, credits.clone())?;
+    // The Dao checks the decider; the payments leave this Project's escrow.
+    state.dao().settle_dispute(decider, answered)?;
     for (account, amount) in credits {
         assets::transfer(u128::from(amount), account)?;
     }
