@@ -10,6 +10,7 @@
 //! This is the source entry point for DAO-specific assignment changes. Reputation
 //! weights are configured separately through Dao's authorized score policy;
 //! changing this algorithm still requires a reviewed contract-code change.
+use crate::assets::PaymentAsset;
 use crate::calendar::{ReservationView, Week, WeekWindow};
 use crate::members::{Members, WorkerRecord};
 use crate::{
@@ -19,6 +20,7 @@ use crate::{
     reputation,
 };
 use core::cmp::Ordering;
+use ink::codegen::Env as _;
 use ink::{
     prelude::{collections::BTreeSet, string::String, vec::Vec},
     primitives::AccountId,
@@ -218,19 +220,21 @@ pub(crate) fn assign_team(
     select_team(dao, project_id, client, coordinator, milestones, seed)
 }
 
-/// Debit the client's balance for the escrow, then select and reserve the
-/// team of the calling Project.
-pub(crate) fn fund_and_assign_team(
+/// Select and reserve the team of the calling Project, and give the Project
+/// the minimum of the payment asset it is approved with.
+pub(crate) fn assign_project_team(
     dao: &mut Dao,
     client: AccountId,
-    escrow: u64,
     coordinator: AccountId,
     milestones: Vec<Milestone>,
     seed: [u8; 32],
-) -> Result<Vec<Vec<(u32, AccountId)>>> {
+) -> Result<(crate::dao::Teams, PaymentAsset)> {
     let project_id = dao.calling_project()?;
-    dao.bank.debit(client, escrow)?;
-    select_team(dao, project_id, client, coordinator, milestones, seed)
+    let payment =
+        crate::payments::payment_asset(dao).ok_or_else(|| String::from("payment_asset_missing"))?;
+    let teams = select_team(dao, project_id, client, coordinator, milestones, seed)?;
+    crate::payments::provide(payment, dao.env().caller())?;
+    Ok((teams, payment))
 }
 
 /// All milestones share one RNG and transaction. Returning Err reverts

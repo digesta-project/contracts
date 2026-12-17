@@ -58,6 +58,25 @@ fn current_mut(milestone: &mut MilestoneCore) -> Result<&mut CompletionSubmissio
         .last_mut()
         .ok_or_else(|| String::from("submission_not_current"))
 }
+/// Pay `amount` of the Project's payment asset to `account` out of its
+/// escrow. An account that holds none of the asset is first given the
+/// minimum by the Dao when `amount` is below it, since the chain refuses to
+/// open an account with less.
+pub(crate) fn pay(state: &ProjectData, account: AccountId, amount: u64) -> Result<()> {
+    let payment = state
+        .project
+        .payment
+        .ok_or_else(|| String::from("invalid_project_state"))?;
+    let amount = u128::from(amount);
+    if amount == 0 {
+        return Ok(());
+    }
+    if amount < payment.minimum && assets::balance(payment.asset, account)? == 0 {
+        state.dao().provide_minimum(payment, account)?;
+    }
+    assets::transfer(payment.asset, amount, account)
+}
+
 pub fn approve(
     state: &mut ProjectData,
     proposal_id: Id,
@@ -110,16 +129,26 @@ pub fn approve(
                 .collect(),
         })
         .collect();
-    // Project is called directly by the verified client: extension deposit debits
-    // that client. Dao records free balance; it never substitutes as payer.
-    let teams = state.dao().fund_and_assign_team(
+    // The Dao reserves the team and names the asset; a refusal below
+    // reverts the reservation.
+    let (teams, payment) = state.dao().assign_project_team(
         state.project.client,
-        total,
         state.project.coordinator,
         milestones,
         seed,
     )?;
-    assets::deposit(u128::from(total))?;
+    // The client calls the Project, so the extension's deposit takes the
+    // escrow from the client. It keeps the minimum in the client's account.
+    require(
+        total == 0
+            || payment.affords(
+                assets::balance(payment.asset, state.project.client)?,
+                u128::from(total),
+            ),
+        "insufficient_balance",
+    )?;
+    assets::deposit(payment.asset, u128::from(total))?;
+    state.project.payment = Some(payment);
     for (position, milestone) in proposal.milestones.iter_mut().enumerate() {
         let assignments = teams
             .get(position)
@@ -349,11 +378,10 @@ pub fn accept(
     }
     let total = current.definition.total()?;
     let payments = payment_lines(state.project.coordinator, &current)?;
-    // The Dao applies the ratings and records every credit; the transfers
-    // out of this Project's escrow follow in the same order.
-    state.dao().settle_milestone(votes, payments.clone())?;
+    // The Dao applies the ratings; the payments leave this Project's escrow.
+    state.dao().settle_milestone(votes)?;
     for (account, amount) in payments {
-        assets::transfer(u128::from(amount), account)?;
+        pay(state, account, amount)?;
     }
     let origin = state.env().caller();
     let now = state.now();

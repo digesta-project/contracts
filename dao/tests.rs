@@ -152,7 +152,10 @@ fn fresh() -> Dao {
     )
     .unwrap();
     data.projects.project_code = Some(Hash::from([2; 32]));
-    data.bank.configure(false).unwrap();
+    data.config.payment.set(&crate::assets::PaymentAsset {
+        asset: crate::assets::AssetId::Here(1),
+        minimum: 10,
+    });
     data
 }
 #[ink::test]
@@ -393,22 +396,18 @@ fn grouped_project_hooks_refuse_a_caller_that_is_not_a_registered_project() {
     let window: crate::calendar::WeekWindow =
         scale::Decode::decode(&mut &(week, week).encode()[..]).unwrap();
     assert_eq!(
-        data.settle_milestone(
-            ink::prelude::vec![SettlementVote {
-                account: accounts.bob,
-                mode: WorkerMode::Worker,
-                stars: 5,
-                client_stars: None,
-                minutes: 60,
-            }],
-            ink::prelude::vec![(accounts.bob, 100)],
-        ),
+        data.settle_milestone(ink::prelude::vec![SettlementVote {
+            account: accounts.bob,
+            mode: WorkerMode::Worker,
+            stars: 5,
+            client_stars: None,
+            minutes: 60,
+        }]),
         Err(String::from("registered_project_required"))
     );
     assert_eq!(
-        data.fund_and_assign_team(
+        data.assign_project_team(
             accounts.bob,
-            100,
             accounts.charlie,
             ink::prelude::vec![crate::matching::Milestone {
                 id: [2; 16],
@@ -439,7 +438,6 @@ fn grouped_project_hooks_refuse_a_caller_that_is_not_a_registered_project() {
     );
     assert!(!data.ids.contains([3; 16]));
     assert!(!data.ids.contains([4; 16]));
-    assert_eq!(data.bank.balance(accounts.bob), 0);
 }
 
 /// Kreivo's asset extension for accounting tests: every account holds
@@ -454,9 +452,9 @@ impl ink::env::test::ChainExtension for Assets {
         let moved = match func_id {
             0 => 0,
             _ => {
-                <(u8, u32, u128) as scale::Decode>::decode(&mut &input[..])
+                <(crate::assets::AssetId, u128) as scale::Decode>::decode(&mut &input[..])
                     .unwrap()
-                    .2
+                    .1
             }
         };
         scale::Encode::encode_to(&moved, output);
@@ -523,7 +521,7 @@ fn score(hundredths: u128, minutes: u64) -> ReputationView {
 }
 
 #[ink::test]
-fn settle_milestone_applies_each_vote_then_each_credit() {
+fn settle_milestone_applies_each_vote_in_order() {
     let accounts = ink::env::test::default_accounts::<ink::env::DefaultEnvironment>();
     let mut data = with_project();
     register(&mut data, accounts.bob, 11, &[7], Vec::new());
@@ -536,21 +534,14 @@ fn settle_milestone_applies_each_vote_then_each_credit() {
         client_stars,
         minutes,
     };
-    data.settle_milestone(
-        ink::prelude::vec![
-            // The default policy blends the coordinator's 4 and the
-            // client's 2 half and half: 3.00 over 60 minutes.
-            vote(accounts.bob, WorkerMode::Worker, 4, Some(2), 60),
-            // Alone, 5 stars count as 5.00.
-            vote(accounts.charlie, WorkerMode::Coordinator, 5, None, 30),
-            vote(accounts.bob, WorkerMode::Worker, 5, None, 60),
-        ],
-        ink::prelude::vec![
-            (accounts.bob, 70),
-            (accounts.charlie, 30),
-            (accounts.bob, 5)
-        ],
-    )
+    data.settle_milestone(ink::prelude::vec![
+        // The default policy blends the coordinator's 4 and the
+        // client's 2 half and half: 3.00 over 60 minutes.
+        vote(accounts.bob, WorkerMode::Worker, 4, Some(2), 60),
+        // Alone, 5 stars count as 5.00.
+        vote(accounts.charlie, WorkerMode::Coordinator, 5, None, 30),
+        vote(accounts.bob, WorkerMode::Worker, 5, None, 60),
+    ])
     .unwrap();
     let worker = |data: &Dao, account| data.members.workers.get(account).unwrap();
     assert_eq!(worker(&data, accounts.bob).worker_score, score(400, 120));
@@ -566,27 +557,31 @@ fn settle_milestone_applies_each_vote_then_each_credit() {
         worker(&data, accounts.charlie).worker_score,
         crate::reputation::empty()
     );
-    assert_eq!(data.bank.balance(accounts.bob), 75);
-    assert_eq!(data.bank.balance(accounts.charlie), 30);
     // A vote outside one to five stars fails the settlement.
     assert_eq!(
-        data.settle_milestone(
-            ink::prelude::vec![vote(accounts.bob, WorkerMode::Worker, 6, None, 60)],
-            Vec::new()
-        ),
+        data.settle_milestone(ink::prelude::vec![vote(
+            accounts.bob,
+            WorkerMode::Worker,
+            6,
+            None,
+            60
+        )]),
         Err(String::from("invalid_contract"))
     );
     assert_eq!(
-        data.settle_milestone(
-            ink::prelude::vec![vote(accounts.bob, WorkerMode::Worker, 4, Some(0), 60)],
-            Vec::new()
-        ),
+        data.settle_milestone(ink::prelude::vec![vote(
+            accounts.bob,
+            WorkerMode::Worker,
+            4,
+            Some(0),
+            60
+        )]),
         Err(String::from("invalid_contract"))
     );
 }
 
 #[ink::test]
-fn fund_and_assign_team_debits_the_client_and_reserves_the_calling_projects_team() {
+fn assign_project_team_reserves_the_calling_projects_team_once_a_payment_asset_is_set() {
     let accounts = ink::env::test::default_accounts::<ink::env::DefaultEnvironment>();
     let mut data = with_project();
     let first = crate::calendar::Week::new(2026, 1).unwrap();
@@ -616,7 +611,6 @@ fn fund_and_assign_team_debits_the_client_and_reserves_the_calling_projects_team
         worker.worker_score = rated;
         data.members.workers.insert(account, &worker);
     }
-    data.bank.credit(accounts.eve, 500).unwrap();
     ink::env::test::set_caller::<ink::env::DefaultEnvironment>(accounts.alice);
     let requirement = |key, minutes| crate::matching::Requirement {
         key,
@@ -640,35 +634,33 @@ fn fund_and_assign_team_debits_the_client_and_reserves_the_calling_projects_team
             },
         ]
     };
-    // The debit comes first, and writes nothing when the balance is short.
+    // Before a payment asset is set, nothing is reserved.
+    let payment = data.config.payment.get().unwrap();
+    ink::env::clear_contract_storage(&59u32);
     assert_eq!(
-        storage_ops(|| data.fund_and_assign_team(
-            accounts.eve,
-            501,
-            accounts.django,
-            milestones(),
-            [0; 32]
-        ))
-        .0,
-        Err(String::from("insufficient_balance"))
+        data.assign_project_team(accounts.eve, accounts.django, milestones(), [0; 32]),
+        Err(String::from("payment_asset_missing"))
     );
     assert!(data
         .calendar(accounts.django)
         .unwrap()
         .reservations
         .is_empty());
+    data.config.payment.set(&payment);
     // First week: Bob outranks Charlie, and a worker fills one slot of a
     // milestone. Second week: Frank outranks both, and a worker of an
     // earlier milestone is preferred to him. No choice here is a tie, so
     // the seed draws nothing.
     assert_eq!(
-        data.fund_and_assign_team(accounts.eve, 200, accounts.django, milestones(), [0; 32]),
-        Ok(ink::prelude::vec![
-            ink::prelude::vec![(1, accounts.bob), (2, accounts.charlie)],
-            ink::prelude::vec![(1, accounts.bob)],
-        ])
+        data.assign_project_team(accounts.eve, accounts.django, milestones(), [0; 32]),
+        Ok((
+            ink::prelude::vec![
+                ink::prelude::vec![(1, accounts.bob), (2, accounts.charlie)],
+                ink::prelude::vec![(1, accounts.bob)],
+            ],
+            payment
+        ))
     );
-    assert_eq!(data.bank.balance(accounts.eve), 300);
     let reserved = |data: &Dao, account| -> Vec<_> {
         data.calendar(account)
             .unwrap()
@@ -728,10 +720,9 @@ fn equal_candidates_are_drawn_from_one_stream_in_account_order() {
             skill_ids: ink::prelude::vec![7],
             minutes: 10,
         };
-        let teams = data
-            .fund_and_assign_team(
+        let (teams, _) = data
+            .assign_project_team(
                 accounts.eve,
-                0,
                 accounts.django,
                 ink::prelude::vec![crate::matching::Milestone {
                     id: [seed; 16],
@@ -913,7 +904,7 @@ fn a_coordinator_settles_an_answered_dispute_while_the_dao_has_no_governance() {
     // Alice is both the operator and the registered Project.
     let settle = |data: &mut Dao, decider, answered| {
         set_caller(accounts.alice);
-        data.settle_dispute(decider, answered, ink::prelude::vec![(accounts.bob, 1)])
+        data.settle_dispute(decider, answered)
     };
     // A worker, even an eligible one, decides only in coordinator mode.
     set_caller(accounts.alice);
@@ -932,7 +923,6 @@ fn a_coordinator_settles_an_answered_dispute_while_the_dao_has_no_governance() {
         Err(String::from("dispute_answer_pending"))
     );
     settle(&mut data, accounts.django, true).unwrap();
-    assert_eq!(data.bank.balance(accounts.bob), 1);
     // The operator decides without waiting.
     settle(&mut data, accounts.alice, false).unwrap();
     // Back in worker mode, it no longer decides.
@@ -955,32 +945,20 @@ fn a_coordinator_settles_an_answered_dispute_while_the_dao_has_no_governance() {
 }
 
 #[ink::test]
-fn settle_dispute_credits_only_for_a_registered_project_and_the_resolver() {
+fn settle_dispute_answers_only_a_registered_project_and_the_resolver() {
     let accounts = ink::env::test::default_accounts::<ink::env::DefaultEnvironment>();
     let set_caller = ink::env::test::set_caller::<ink::env::DefaultEnvironment>;
     let mut data = with_project();
     data.set_governance(accounts.charlie).unwrap();
     // Alice is the registered Project; the operator no longer decides.
     assert_eq!(
-        data.settle_dispute(accounts.alice, true, ink::prelude::vec![(accounts.bob, 7)]),
+        data.settle_dispute(accounts.alice, true),
         Err(String::from("dispute_resolver_required"))
     );
-    data.settle_dispute(
-        accounts.charlie,
-        true,
-        ink::prelude::vec![(accounts.bob, 7), (accounts.eve, 3)],
-    )
-    .unwrap();
-    assert_eq!(data.bank.balance(accounts.bob), 7);
-    assert_eq!(data.bank.balance(accounts.eve), 3);
+    data.settle_dispute(accounts.charlie, true).unwrap();
     set_caller(accounts.bob);
     assert_eq!(
-        data.settle_dispute(
-            accounts.charlie,
-            true,
-            ink::prelude::vec![(accounts.bob, 7)]
-        ),
+        data.settle_dispute(accounts.charlie, true),
         Err(String::from("registered_project_required"))
     );
-    assert_eq!(data.bank.balance(accounts.bob), 7);
 }

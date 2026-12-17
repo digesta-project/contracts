@@ -80,11 +80,11 @@ pub mod project {
                         revision: 0,
                         status: PlanningStatus::Accepted,
                         quote: None,
-                        escrow: 0,
                         frozen: false,
                     },
                     proposals: Vec::new(),
                     execution_escrow: 0,
+                    payment: None,
                     cancelled: false,
                     completed: false,
                     evaluations: Vec::new(),
@@ -489,22 +489,6 @@ pub mod project {
                     && !self.project.planning.frozen,
                 "invalid_planning_state",
             )?;
-            if self.dao().accounting_enabled() {
-                self.dao().record_balance_credit(
-                    self.project.coordinator,
-                    self.project.planning.escrow,
-                )?;
-                dao::assets::transfer(
-                    u128::from(self.project.planning.escrow),
-                    self.project.coordinator,
-                )?;
-            } else {
-                require(
-                    self.project.planning.escrow == 0,
-                    "incomplete_money_coverage",
-                )?;
-            }
-            self.project.planning.escrow = 0;
             self.project.planning.status = PlanningStatus::Completed;
             bump(&mut self.project.planning.revision)?;
             Ok(self.effect(14, self.project.project_id))
@@ -578,7 +562,6 @@ pub mod project {
             require(!self.project.completed, "project_completed")?;
             self.record_reason(content, 17)?;
             self.project.cancelled = true;
-            self.project.planning.frozen = self.project.planning.escrow != 0;
             bump(&mut self.project.planning.revision)?;
             for proposal in &mut self.project.proposals {
                 proposal.status = ProposalStatus::Cancelled;
@@ -776,7 +759,7 @@ pub mod project {
 
         // Planning.
 
-        /// Client: accept the current planning revision and release any planning escrow.
+        /// Client: accept the current planning revision.
         #[ink(message)]
         pub fn accept_planning_delivery(&mut self, expected_revision: u64) -> Result<Effect> {
             self.change(|data| data.accept_planning_delivery(expected_revision))

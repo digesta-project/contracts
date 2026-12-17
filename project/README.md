@@ -3,7 +3,7 @@
 Each Project contract manages one client's project, from planning to delivery
 and payment. It records the agreed terms, holds the money for the work and
 checks who may take each step. [Dao](../dao/README.md) creates it and provides
-what projects share: members, team selection, reservations and balances.
+what projects share: members, team selection and reservations.
 
 Start with the [overview](../README.md) for the whole picture, the roles, the
 money and the limits. This page explains Project's own rules.
@@ -47,10 +47,13 @@ names a role, skills, minutes and a budget.
 After the coordinator submits a proposal, the client first accepts the planning
 and then approves the proposal. The approval does all of this as one step:
 
-1. Dao lowers the client's balance by the proposal's total, picks a worker for
-   every requirement and reserves the minutes.
-2. The total moves from the client's account into the Project.
-3. The Project records the team and starts the first milestone.
+1. Dao picks a worker for every requirement, reserves the minutes, and names
+   the payment asset. The Project pays in that asset from then on.
+2. The client must hold the proposal's total and the asset's minimum, which
+   stays in the client's account. Otherwise the approval fails with
+   `insufficient_balance`.
+3. The total moves from the client's account into the Project.
+4. The Project records the team and starts the first milestone.
 
 ## Milestones
 

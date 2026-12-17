@@ -15,7 +15,7 @@ more detail.
 
 | Contract | How many | What it does |
 |---|---|---|
-| [Dao](dao/README.md) | One per organization | The shared part: members and their skills, weekly availability, choosing teams, reputation and balances |
+| [Dao](dao/README.md) | One per organization | The shared part: members and their skills, weekly availability, choosing teams and reputation |
 | [Project](project/README.md) | One per client project | One agreement: its plan, the money held for the work, deliveries, ratings and disputes |
 
 Dao creates a Project contract for every new project. People use both
@@ -29,7 +29,7 @@ Every action is all or nothing. If any step of it fails, nothing changes.
 
 | Role | Who it is | What they do |
 |---|---|---|
-| Operator | The account that deployed Dao | Runs the organization: keeps the catalog of skills, decides who may coordinate, sets the policies and confirms deposits |
+| Operator | The account that deployed Dao | Runs the organization: keeps the catalog of skills, decides who may coordinate and sets the policies |
 | Worker | Anyone who registers | Offers skills and weekly hours, and is assigned to projects |
 | Coordinator | A worker the operator allowed to coordinate | Plans a project, manages its tasks and delivers the work. Dao picks one for each new project. Decides disputes of projects it is not on, while there is no governance |
 | Client | Whoever creates a project | Approves the plan, pays for it and accepts the work |
@@ -80,7 +80,7 @@ goes on.
 - **Task:** a numbered item under a milestone, with the people assigned to it.
   Tasks organize the work; they do not affect payments.
 - **Escrow:** the money a Project holds for its approved proposal.
-- **Balance:** Dao's record of the money an account has in the system.
+- **Balance:** what an account holds of the asset the contracts pay with.
 - **Reputation:** a worker's average rating, from 1 to 5 stars, weighted by the
   minutes of the work rated. Each worker has one score as a worker and one as a
   coordinator.
@@ -90,22 +90,26 @@ goes on.
 
 ## How money moves
 
-The contracts use one asset of the Kreivo chain. Dao keeps a balance for every
-account, and the asset itself moves between accounts and contracts:
+The contracts pay in one asset of the Kreivo chain, which Dao's operator
+chooses, and an account's balance is what it holds of it. The asset reaches an account from outside the contracts,
+for example from a payment provider, and moves between accounts and contracts:
 
-| Step | Balance in Dao | Where the asset goes |
-|---|---|---|
-| The operator confirms a deposit | The user's goes up | From Dao to the user |
-| The client approves a proposal | The client's goes down by the proposal's total | From the client to the Project |
-| The client accepts a milestone | The coordinator's and the workers' go up | From the Project to each of them |
-| A dispute is resolved at a percentage | Each payee's goes up by that share of their payment, the client's by the rest of the milestone | From the Project to each of them |
-| A user asks for a withdrawal | The user's goes down | From the user to Dao |
-| A withdrawal is cancelled | The user's goes back up | From Dao back to the user |
+| Step | Where the asset goes |
+|---|---|
+| The client approves a proposal | The proposal's total, from the client to the Project |
+| The client accepts a milestone | From the Project to the coordinator and each worker |
+| A dispute is resolved at a percentage | From the Project to each payee, that share of their payment, and the rest of the milestone to the client |
+
+- **An account keeps the asset's minimum.** A client must hold a proposal's
+  total and the minimum to approve it. Dao gives the minimum to a Project when
+  it is approved, and to an account that holds none before a Project pays it
+  less than that.
 
 - **Who gets how much is fixed in the proposal.** The coordinator gets the
   organization's compensation percent of each milestone, and the workers share
   the rest in proportion to their minutes.
-- **Amounts are whole units.** There are no fractions, and every sum is checked.
+- **Amounts are whole units** of the asset, below 2^64. There are no fractions,
+  and every sum is checked.
 
 ## Design
 
@@ -173,8 +177,8 @@ The "in practice" figures of the first are computed from the stored sizes.
 
 - **Refunds.** Cancelling a project freezes its unfinished milestones, and the
   escrow that is left stays in the Project.
-- **Paying out a withdrawal.** A withdrawal stays pending until it is
-  cancelled. The payout happens outside the contracts.
+- **Deposits and withdrawals.** The asset reaches and leaves accounts
+  outside the contracts.
 - **Governance of the other powers.** Only disputes are decided by
   governance. The operator's other powers are not shared or voted.
 

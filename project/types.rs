@@ -1,4 +1,5 @@
 //! Project-owned layouts match the backend v1 SCALE DTOs. No service rows are shared.
+use dao::assets::PaymentAsset;
 use dao::calendar::WeekWindow;
 use dao::dao::{MetadataCommitmentV1, MetadataReferenceV1};
 use ink::{
@@ -138,13 +139,13 @@ dto!(PlanningQuote {
     minutes: u32,
     window: WeekWindow
 });
-dto!(PlanningView {revision:u64,status:PlanningStatus,quote:Option<PlanningQuote>,escrow:u64,frozen:bool});
+dto!(PlanningView {revision:u64,status:PlanningStatus,quote:Option<PlanningQuote>,frozen:bool});
 dto!(AccountRating {
     account: AccountId,
     score: u8
 });
 dto!(ProjectEvaluation {author:AccountId,submitted_at:u64,ratings:Vec<AccountRating>});
-dto!(ProjectCore {project_id:Id,created_at:Option<u64>,client:AccountId,coordinator:AccountId,content:MetadataReferenceV1,planning:PlanningView,proposals:Vec<ProposalCore>,execution_escrow:u64,cancelled:bool,completed:bool,evaluations:Vec<ProjectEvaluation>,active_dispute_id:Option<Id>});
+dto!(ProjectCore {project_id:Id,created_at:Option<u64>,client:AccountId,coordinator:AccountId,content:MetadataReferenceV1,planning:PlanningView,proposals:Vec<ProposalCore>,execution_escrow:u64,payment:Option<PaymentAsset>,cancelled:bool,completed:bool,evaluations:Vec<ProjectEvaluation>,active_dispute_id:Option<Id>});
 #[derive(Debug, Clone, PartialEq, Eq, scale::Encode, scale::Decode)]
 #[cfg_attr(
     feature = "std",
